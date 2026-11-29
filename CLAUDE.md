@@ -137,6 +137,7 @@ Packages/Core/Sources/MebokiCore/        pure Swift, no AppKit, unit-tested
   FixList.swift                 fixes in any order (UTF-16 range shifting), n of N, card swap text and underline range (FixDisplay); live review: textEdited, reconcile, followParagraphs / relocate (documents of paragraph fields); Apply all groups (one write per paragraph run)
   IgnoredFixes.swift            fixes the user ignored, by sentence, so later checks leave them out
   ClipboardLease.swift          when the user's clipboard is saved around a paste fallback and when it goes back (once per apply, only while it still holds Meboki's paste), pure state for `Clipboard`
+  PasteOnlyFields.swift         field kinds (pid, role, DOM classes) that ignore the Accessibility write and take only a paste (Slack), learned while running so later writes paste at once (`PasteOnly` in the app)
   TextChange.swift              one contiguous change between two field values (common prefix/suffix, surrogate-safe)
   ScrollChange.swift            `ScrollChangeDetector`: a text change right after a scroll with no key pressed (a field that holds only the lines near the screen), and how long to wait until the field rests before showing underlines (`settleDelay`)
   MirrorGeometry.swift          maps rects of an off-screen text copy onto the screen through the caret: zoom, line spacing (learned from caret samples), the caret page's text area

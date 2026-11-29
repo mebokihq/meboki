@@ -450,7 +450,8 @@ enum AX {
     /// `beforeKeystroke` runs before the fallback's focus check and keys (e.g. to hide our panel so the keys reach
     /// the field); it runs only when the field is provably untouched.
     /// `pasteOnly` skips the Accessibility write (and its 1 s wait) when an earlier fix in this session already
-    /// needed the paste fallback; the paste path keeps all of its checks. An editable web area (Mail compose)
+    /// needed the paste fallback; so does a field of a kind that ignored it before (`PasteOnly`, learned while
+    /// Meboki runs). The paste path keeps all of its checks. An editable web area (Mail compose)
     /// always pastes: it has no `AXSelectedText` to set, and its range is selected through text markers.
     /// `focusHolders`: elements whose focus also counts as the field's (a block editor's page-wide root, which the
     /// app reports as focused while its window isn't key, wherever the selection is); the range is selected again
@@ -482,10 +483,15 @@ enum AX {
         }
 
         var written = false
-        if !pasteOnly, !isEditableWebArea(el), !neverWritesByAccessibility(pid: pid) {
+        var triedAccessibility = false
+        // A field of a kind that already ignored the Accessibility write and took the paste (Slack) pastes at once.
+        let kind = PasteOnly.kind(of: el, pid: pid)
+        let learnedPasteOnly = PasteOnly.contains(kind)
+        if !pasteOnly, !learnedPasteOnly, !isEditableWebArea(el), !neverWritesByAccessibility(pid: pid) {
             // The selection is proven (its text is `original`) before anything is written: Chrome's offsets can
             // land elsewhere while reading back as the range asked for.
-            written = select(el, range, in: raw) && setSelectedText(el, replacement)
+            triedAccessibility = select(el, range, in: raw)
+            written = triedAccessibility && setSelectedText(el, replacement)
             // The value decides, not the AX result: some apps (Telegram) apply the write and still return an
             // error. `applied` is the same strict check either way; a reported failure just gets a shorter wait.
             if waitForValue(el, timeout: written ? 1.0 : 0.3, until: { applied($0.map(normalize)) }) {
@@ -528,6 +534,13 @@ enum AX {
         if !replacement.isEmpty { Clipboard.shared.pasteSettled(ok) }
         let after = Log.snippet(read() ?? "<nil>", around: range)
         Log.write("\(tag): " + (ok ? "ok (paste fallback)" : "paste fallback failed: \(after)"))
+        if PasteOnly.record(kind, triedAccessibility: triedAccessibility, pasted: ok) {
+            Log.write("write: \(kind.role)\(kind.classes.isEmpty ? "" : " .\(kind.classes)") in pid \(pid) ignores "
+                + "the Accessibility write; later writes there paste at once")
+        } else if learnedPasteOnly, !ok {
+            PasteOnly.forget(kind)
+            Log.write("write: the paste didn't show up either; the next write tries Accessibility again")
+        }
         return ok
     }
 
@@ -546,6 +559,49 @@ enum AX {
     static func pasteNow(_ text: String) {
         Clipboard.shared.paste(text)
         postKey(9, flags: .maskCommand)  // 9 = V
+    }
+}
+
+/// Field kinds that ignore the Accessibility write and take only the paste (`PasteOnlyFields` in Core), learned
+/// while Meboki runs so the 1 s wait for the Accessibility write is paid once per kind, not on every Apply.
+/// A process that quits is forgotten.
+enum PasteOnly {
+    private static let lock = NSLock()
+    nonisolated(unsafe) private static var fields = PasteOnlyFields()
+    nonisolated(unsafe) private static var observer: NSObjectProtocol?
+
+    static func kind(of el: AXUIElement, pid: pid_t) -> PasteOnlyFields.Kind {
+        PasteOnlyFields.Kind(pid: pid, role: AX.string(el, kAXRoleAttribute) ?? "?",
+                             classes: AX.copy(el, "AXDOMClassList") as? [String] ?? [])
+    }
+
+    static func contains(_ kind: PasteOnlyFields.Kind) -> Bool {
+        lock.lock()
+        defer { lock.unlock() }
+        return fields.contains(kind)
+    }
+
+    /// Called after a paste fallback ran (the field was proven unchanged first).
+    static func record(_ kind: PasteOnlyFields.Kind, triedAccessibility: Bool, pasted: Bool) -> Bool {
+        lock.lock()
+        defer { lock.unlock() }
+        let learned = fields.record(kind, triedAccessibility: triedAccessibility, fieldUnchanged: true, pasted: pasted)
+        if learned, observer == nil {
+            observer = NSWorkspace.shared.notificationCenter.addObserver(
+                forName: NSWorkspace.didTerminateApplicationNotification, object: nil, queue: nil) { note in
+                guard let app = note.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication else { return }
+                lock.lock()
+                fields.forget(pid: app.processIdentifier)
+                lock.unlock()
+            }
+        }
+        return learned
+    }
+
+    static func forget(_ kind: PasteOnlyFields.Kind) {
+        lock.lock()
+        fields.forget(kind)
+        lock.unlock()
     }
 }
 

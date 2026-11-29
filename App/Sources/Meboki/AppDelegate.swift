@@ -3002,15 +3002,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             // moment to go; later writes of an apply find nothing up and don't wait.
             usedPaste = true
             KeyGuard.shared.touch()
-            let shown = popup.isVisible || island.isVisible || overlay.isVisible || toasts.isVisible
             if moveOnWatch != nil, popup.isVisible {
                 Log.write("apply: the card hides for a paste write (this app takes pastes only); it pops back in")
             }
+            let up = NSApp.windows.filter(\.isVisible)
             popup.hide()
             island.hide(animated: false)
             overlay.hide()
             toasts.hide(animated: false)
-            if shown { Thread.sleep(forTimeInterval: 0.15) }
+            Self.waitUntilOffScreen(up.filter { !$0.isVisible }.map(\.windowNumber))
         }
         s.usedPaste = s.usedPaste || usedPaste
         // Apply all on a surface that skips what the app won't select: the paragraph is proven as it was, so the
@@ -3043,6 +3043,26 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             return false
         }
         return true
+    }
+
+    /// Before the paste fallback's keys: waits until the window server no longer shows the panels just hidden
+    /// (`windows`), so ⌘V reaches the app, not a Meboki panel. A short floor gives the key window time to pass back
+    /// to the app; 0.15 s at most (the fixed wait this replaces). Nothing was up: no wait.
+    private static func waitUntilOffScreen(_ windows: [Int]) {
+        guard !windows.isEmpty else { return }
+        let start = Date()
+        let floor = 0.03, cap = 0.15
+        let ours = Set(windows)
+        while Date().timeIntervalSince(start) < cap {
+            let onScreen = (CGWindowListCopyWindowInfo([.optionOnScreenOnly], kCGNullWindowID) as? [[String: Any]] ?? [])
+                .compactMap { $0[kCGWindowNumber as String] as? Int }
+            if ours.isDisjoint(with: onScreen) {
+                let left = floor - Date().timeIntervalSince(start)
+                if left > 0 { Thread.sleep(forTimeInterval: left) }
+                return
+            }
+            Thread.sleep(forTimeInterval: 0.005)
+        }
     }
 
     /// Ends the review, and optionally puts the caret after the checked text.
