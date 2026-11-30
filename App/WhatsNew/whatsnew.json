@@ -1,5 +1,23 @@
 [
   {
+    "version": "1.0.9",
+    "date": "2026-11-30",
+    "highlights": [
+      {
+        "kind": "new",
+        "symbol": "globe",
+        "title": "Meboki speaks German",
+        "body": "The app's menus, popups and Settings are now available in German. Meboki follows your system language, or pick one in Settings › Appearance › Interface language. The text Meboki checks is still English."
+      },
+      {
+        "kind": "improved",
+        "symbol": "bolt",
+        "title": "Faster fixes in many apps",
+        "body": "Some apps, Slack for example, accept a fix only by pasting, and Apply there took about a second. Meboki now remembers this after the first fix, so the next ones land almost at once."
+      }
+    ]
+  },
+  {
     "version": "1.0.8",
     "date": "2026-11-23",
     "highlights": [
