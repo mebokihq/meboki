@@ -257,8 +257,10 @@ extension AX {
         rawBounds(el, WebKitParagraphBreaks.map(for: el)?.webKitRange(range) ?? range)
     }
 
-    /// `AXBoundsForRange` on `el` with `range` as given.
+    /// `AXBoundsForRange` on `el` with `range` as given (moved into the shared text for a field that counts there,
+    /// `SharedTextFields`).
     static func rawBounds(_ el: AXUIElement, _ range: NSRange) -> CGRect? {
+        let range = SharedTextFields.offset(for: el)?.shared(range) ?? range
         var cf = CFRange(location: range.location, length: range.length)
         guard let p = AXValueCreate(.cfRange, &cf), let v = param(el, kAXBoundsForRangeParameterizedAttribute, p)
         else { return nil }

@@ -73,6 +73,7 @@ enum AX {
         var r = CFRange()
         guard AXValueGetValue(v as! AXValue, .cfRange, &r) else { return nil }
         let range = NSRange(location: r.location, length: r.length)
+        if let shared = SharedTextFields.offset(for: el) { return shared.field(range) }
         return WebKitParagraphBreaks.map(for: el)?.valueRange(range) ?? range
     }
 
@@ -80,6 +81,7 @@ enum AX {
     /// paragraph may still take it in value offsets: `AX.select` tries both and proves which (`WebKitParagraphBreaks`).
     @discardableResult
     static func setSelectedRange(_ el: AXUIElement, _ range: NSRange) -> Bool {
+        let range = SharedTextFields.offset(for: el)?.shared(range) ?? range
         var cf = CFRange(location: range.location, length: range.length)
         guard let v = AXValueCreate(.cfRange, &cf) else { return false }
         return AXUIElementSetAttributeValue(el, kAXSelectedTextRangeAttribute as CFString, v) == .success
@@ -182,7 +184,11 @@ enum AX {
             var r = CFRange()
             if AXValueGetValue(v as! AXValue, .cfRange, &r), r.length > 0 {
                 let range = NSRange(location: r.location, length: r.length)
-                reported = WebKitParagraphBreaks.map(for: el)?.valueRange(range) ?? range
+                if let shared = SharedTextFields.offset(for: el) {
+                    reported = shared.field(range)
+                } else {
+                    reported = WebKitParagraphBreaks.map(for: el)?.valueRange(range) ?? range
+                }
             }
         }
         if isEditableWebArea(el) { return reported ?? visibleMarkerRange(el) }
