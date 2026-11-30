@@ -428,13 +428,33 @@ enum AX {
 
     /// Polls `isFocused` until it holds or `timeout` passes. After our key panel hides, focus goes back to the
     /// target app's window a moment later (Electron reports no focused field while its window isn't key).
+    /// A focused element that shows the very same text as `el` (`isTextTwin`) counts as `el`.
     static func waitForFocus(_ el: AXUIElement, pid: pid_t, timeout: TimeInterval, orHolders holders: [AXUIElement] = []) -> Bool {
         let deadline = Date().addingTimeInterval(timeout)
         repeat {
-            if isFocused(el, pid: pid) || holders.contains(where: { isFocused($0, pid: pid) }) { return true }
+            if let f = focusedElement(pid: pid) {
+                if CFEqual(f, el) || holders.contains(where: { CFEqual($0, f) }) { return true }
+                if isTextTwin(f, of: el) {
+                    Log.write("focus: on another field that shows the same text (a page of the same document); counts as the field")
+                    return true
+                }
+            }
             Thread.sleep(forTimeInterval: 0.01)
         } while Date() < deadline
         return false
+    }
+
+    /// True when `other` is one of the fields `el` says it shares its text with (`AXSharedTextUIElements`) and holds
+    /// exactly `el`'s value. Pages (probed 2026-11-30) gives every page of a document its own `Body` text area, each
+    /// with the whole text and counting in it; selecting a fix on another page moves the focus to that page's area,
+    /// and a paste there lands in the same text at the same selection. Word's pages hold only their own text, so
+    /// they never pass.
+    static func isTextTwin(_ other: AXUIElement, of el: AXUIElement) -> Bool {
+        guard let list = copy(el, "AXSharedTextUIElements") as? [AXUIElement],
+              list.contains(where: { CFEqual($0, other) }),
+              let mine = string(el, kAXValueAttribute), !mine.isEmpty,
+              let theirs = string(other, kAXValueAttribute) else { return false }
+        return mine == theirs
     }
 
     /// What the app reports as focused, for the log: role and owning pid, no text.
