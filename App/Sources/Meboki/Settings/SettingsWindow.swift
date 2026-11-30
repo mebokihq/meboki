@@ -14,15 +14,15 @@ enum SettingsPane: String, CaseIterable, Identifiable {
 
     var title: String {
         switch self {
-        case .general: "General"
-        case .appearance: "Appearance"
-        case .writing: "Writing"
-        case .models: "Models"
-        case .apps: "Apps"
-        case .shortcuts: "Shortcuts"
-        case .privacy: "Privacy"
-        case .licence: "Licence"
-        case .about: "About"
+        case .general: String(localized: "General")
+        case .appearance: String(localized: "Appearance")
+        case .writing: String(localized: "Writing")
+        case .models: String(localized: "Models")
+        case .apps: String(localized: "Apps")
+        case .shortcuts: String(localized: "Shortcuts")
+        case .privacy: String(localized: "Privacy")
+        case .licence: String(localized: "Licence")
+        case .about: String(localized: "About")
         #if DEBUG
         case .debug: "Debug"
         #endif
@@ -66,14 +66,21 @@ enum SettingsPane: String, CaseIterable, Identifiable {
         return Color(nsColor: .hex(rgb))
     }
 
-    /// Row labels on the pane, for the sidebar search.
+    /// Row labels on the pane, for the sidebar search (localized, so the search matches what the pane shows).
     var searchTerms: [String] {
+        #if DEBUG
+        if self == .debug { return ["Debug", "Trial", "Clock", "Revoke", "Test key"] }
+        #endif
+        return searchKeys.map { String(localized: $0) }
+    }
+
+    private var searchKeys: [String.LocalizationValue] {
         switch self {
         case .general:
             ["Correction popup", "Glass card", "Anchored bubble", "Island HUD", "Return key", "Launch at login",
              "Show in menu bar", "Underline mistakes as I type", "Updates",
              "Check for updates automatically", "Install updates automatically"]
-        case .appearance: ["Color tone", "Colors", "Vivid", "Eased", "Muted", "Dusty", "Bright", "Theme", "Preview", "Opacity", "Transparency", "Transparent", "Solid", "Glass", "Underline", "Wave", "Wavy", "Curvy", "Flat"]
+        case .appearance: ["Interface language", "Language", "English", "Deutsch", "Color tone", "Colors", "Vivid", "Eased", "Muted", "Dusty", "Bright", "Theme", "Preview", "Opacity", "Transparency", "Transparent", "Solid", "Glass", "Underline", "Wave", "Wavy", "Curvy", "Flat"]
         case .writing:
             ["English variant", "US", "UK", "Check for", "Spelling", "Grammar", "Casual mode in chat apps",
              "Protect names, code and links", "Explain each fix", "Skip text that isn't English", "Language"]
@@ -82,14 +89,14 @@ enum SettingsPane: String, CaseIterable, Identifiable {
         case .apps: ["Check text in", "Casual", "Manual", "Off", "Add App", "Skipped by default", "Skip", "Terminal",
                      "Code editor", "IDE", "Password manager", "Remote desktop", "Code", "Password fields"]
         case .shortcuts: ["Global", "Check text", "Apply all fixes", "Apply this fix", "Skip", "Ignore",
-                          "Previous / next fix", "Close", "Hotkey", "Keyboard"]
+                          "Previous / next fix", "Close", "Hotkey", "Keyboard shortcut", "Keyboard"]
         case .privacy: ["Text sent to the internet", "Cloud", "Model downloads", "Logs", "Diagnostics", "Short text snippets in logs",
                         "Licence check", "Revoked keys"]
         case .licence: ["Licence", "License", "Trial", "Free mode", "Activate", "Buy a Licence", "Licence key", "Key",
                         "Paste", "Remove Licence", "Lost your key", "Refund", "Unlock", "What a licence adds"]
         case .about: ["Version", "Source code", "Acknowledgements", "Licensed to", "Welcome Guide", "Onboarding", "Accessibility"]
         #if DEBUG
-        case .debug: ["Debug", "Trial", "Clock", "Revoke", "Test key"]
+        case .debug: []
         #endif
         }
     }
@@ -444,7 +451,7 @@ final class SettingsWindowController: NSObject, NSWindowDelegate {
         let w = NSWindow(contentRect: NSRect(origin: .zero, size: Self.defaultSize),
                          styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView],
                          backing: .buffered, defer: false)
-        w.title = "Meboki Settings"
+        w.title = String(localized: "Meboki Settings")
         w.titleVisibility = .hidden
         w.titlebarAppearsTransparent = true
         w.isReleasedWhenClosed = false
@@ -544,7 +551,7 @@ final class SettingsWindowController: NSObject, NSWindowDelegate {
                 }
                 switch Shortcut.record(event) {
                 case .failure(.needsModifier):
-                    self.model.showToast(.info, "Use at least one of ⌃ ⌥ ⌘")
+                    self.model.showToast(.info, String(localized: "Use at least one of ⌃ ⌥ ⌘"))
                 case .failure(.notAKey):
                     NSSound.beep()
                 case .success(let shortcut):
@@ -553,7 +560,7 @@ final class SettingsWindowController: NSObject, NSWindowDelegate {
                     if let error {
                         self.model.showToast(.error, error)
                     } else {
-                        self.model.showToast(.success, "Shortcut set to \(shortcut.display)")
+                        self.model.showToast(.success, String(localized: "Shortcut set to \(shortcut.display)"))
                     }
                 }
                 return true
@@ -568,32 +575,32 @@ final class SettingsWindowController: NSObject, NSWindowDelegate {
         let main = NSMenu()
         let appItem = NSMenuItem()
         let app = NSMenu(title: "Meboki")
-        let settingsItem = NSMenuItem(title: "Settings…", action: #selector(showSettingsAction), keyEquivalent: ",")
+        let settingsItem = NSMenuItem(title: String(localized: "Settings…"), action: #selector(showSettingsAction), keyEquivalent: ",")
         settingsItem.target = target
         app.addItem(settingsItem)
         app.addItem(.separator())
-        app.addItem(NSMenuItem(title: "Quit Meboki", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q"))
+        app.addItem(NSMenuItem(title: String(localized: "Quit Meboki"), action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q"))
         appItem.submenu = app
         main.addItem(appItem)
 
         let editItem = NSMenuItem()
-        let edit = NSMenu(title: "Edit")
-        edit.addItem(NSMenuItem(title: "Undo", action: Selector(("undo:")), keyEquivalent: "z"))
-        let redo = NSMenuItem(title: "Redo", action: Selector(("redo:")), keyEquivalent: "z")
+        let edit = NSMenu(title: String(localized: "Edit"))
+        edit.addItem(NSMenuItem(title: String(localized: "Undo"), action: Selector(("undo:")), keyEquivalent: "z"))
+        let redo = NSMenuItem(title: String(localized: "Redo"), action: Selector(("redo:")), keyEquivalent: "z")
         redo.keyEquivalentModifierMask = [.command, .shift]
         edit.addItem(redo)
         edit.addItem(.separator())
-        edit.addItem(NSMenuItem(title: "Cut", action: #selector(NSText.cut(_:)), keyEquivalent: "x"))
-        edit.addItem(NSMenuItem(title: "Copy", action: #selector(NSText.copy(_:)), keyEquivalent: "c"))
-        edit.addItem(NSMenuItem(title: "Paste", action: #selector(NSText.paste(_:)), keyEquivalent: "v"))
-        edit.addItem(NSMenuItem(title: "Select All", action: #selector(NSText.selectAll(_:)), keyEquivalent: "a"))
+        edit.addItem(NSMenuItem(title: String(localized: "Cut"), action: #selector(NSText.cut(_:)), keyEquivalent: "x"))
+        edit.addItem(NSMenuItem(title: String(localized: "Copy"), action: #selector(NSText.copy(_:)), keyEquivalent: "c"))
+        edit.addItem(NSMenuItem(title: String(localized: "Paste"), action: #selector(NSText.paste(_:)), keyEquivalent: "v"))
+        edit.addItem(NSMenuItem(title: String(localized: "Select All"), action: #selector(NSText.selectAll(_:)), keyEquivalent: "a"))
         editItem.submenu = edit
         main.addItem(editItem)
 
         let windowItem = NSMenuItem()
-        let window = NSMenu(title: "Window")
-        window.addItem(NSMenuItem(title: "Close", action: #selector(NSWindow.performClose(_:)), keyEquivalent: "w"))
-        window.addItem(NSMenuItem(title: "Minimize", action: #selector(NSWindow.performMiniaturize(_:)), keyEquivalent: "m"))
+        let window = NSMenu(title: String(localized: "Window"))
+        window.addItem(NSMenuItem(title: String(localized: "Close"), action: #selector(NSWindow.performClose(_:)), keyEquivalent: "w"))
+        window.addItem(NSMenuItem(title: String(localized: "Minimize"), action: #selector(NSWindow.performMiniaturize(_:)), keyEquivalent: "m"))
         windowItem.submenu = window
         main.addItem(windowItem)
         return main

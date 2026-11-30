@@ -68,18 +68,18 @@ struct AboutPane: View {
         if updates.isEnabled {
             Button { model.actions.showUpdate() } label: {
                 if let newer = updates.available {
-                    chipLabel(symbol: "arrow.down.circle.fill", tint: DS.ok, "Version \(version) · Install \(newer)…")
+                    chipLabel(symbol: "arrow.down.circle.fill", tint: DS.ok, String(localized: "Version \(version) · Install \(newer)…"))
                 } else if updates.lastCheck != nil {
-                    chipLabel(symbol: "checkmark", tint: DS.ok, "Version \(version) · up to date")
+                    chipLabel(symbol: "checkmark", tint: DS.ok, String(localized: "Version \(version) · up to date"))
                 } else {
-                    chipLabel(symbol: nil, tint: nil, "Version \(version)")
+                    chipLabel(symbol: nil, tint: nil, String(localized: "Version \(version)"))
                 }
             }
             .buttonStyle(.plain)
             .disabled(!updates.canCheck && updates.available == nil)
             .help(UpdateText.lastChecked(updates.lastCheck) ?? UpdateText.checkNow)
         } else {
-            chipLabel(symbol: nil, tint: nil, "Version \(version)")
+            chipLabel(symbol: nil, tint: nil, String(localized: "Version \(version)"))
         }
     }
 
@@ -111,9 +111,10 @@ struct AboutPane: View {
 
     private var licenceLine: String {
         switch licence.entitlement {
-        case .licensed(let info): "Licensed to \(info.email)"
-        case .trial: licence.isLastTrialDay ? "Trial · last day" : "Trial · \(licence.trialDaysLeft) days left"
-        case .free: "Free mode"
+        case .licensed(let info): String(localized: "Licensed to \(info.email)")
+        case .trial: licence.isLastTrialDay ? String(localized: "Trial · last day")
+            : String(localized: "Trial · \(licence.trialDaysLeft) days left")
+        case .free: String(localized: "Free mode")
         }
     }
 
@@ -207,9 +208,9 @@ struct AboutPane: View {
 
     private var linkRow: some View {
         HStack(spacing: 6) {
-            link("Licence (GPL-3.0)", Self.repo("blob/master/LICENSE"))
+            link(String(localized: "Licence (GPL-3.0)"), Self.repo("blob/master/LICENSE"))
             Text("·").foregroundStyle(DS.textTertiary)
-            link("Releases", Self.repo("releases"))
+            link(String(localized: "Releases"), Self.repo("releases"))
             Text("·").foregroundStyle(DS.textTertiary)
             link(LicenceText.supportEmail, URL(string: "mailto:\(LicenceText.supportEmail)")!)
         }
@@ -230,15 +231,14 @@ struct AboutPane: View {
             license("Gemma 4 and Qwen3.5 model files", "Apache-2.0 · Google, Alibaba Cloud (Qwen)")
             license("Apple Intelligence (optional)", "Apple's on-device model, part of macOS 26. Not included in Meboki")
             license("Llama 3.1 8B model file (optional)",
-                    "Built with Llama. Llama 3.1 is licensed under the Llama 3.1 Community License, "
-                        + "Copyright © Meta Platforms, Inc. All Rights Reserved.")
+                    "Built with Llama. Llama 3.1 is licensed under the Llama 3.1 Community License, Copyright © Meta Platforms, Inc. All Rights Reserved.")
             Text("Meboki is open source under GPL-3.0.").font(DS.Font.caption).foregroundStyle(DS.textSecondary)
         }
         .padding(16)
         .frame(width: 320, alignment: .leading)
     }
 
-    private func license(_ name: String, _ detail: String) -> some View {
+    private func license(_ name: LocalizedStringKey, _ detail: LocalizedStringKey) -> some View {
         VStack(alignment: .leading, spacing: 1) {
             Text(name).font(DS.Font.bodyMedium)
             Text(detail).font(DS.Font.caption).foregroundStyle(DS.textSecondary).fixedSize(horizontal: false, vertical: true)
@@ -249,8 +249,8 @@ struct AboutPane: View {
 /// One About action: a card with a symbol tile, a title and a one-line detail; lightens on hover.
 private struct AboutActionCard: View {
     let symbol: String
-    let title: String
-    let detail: String
+    let title: LocalizedStringKey
+    let detail: LocalizedStringKey
     let action: () -> Void
     @State private var hovering = false
 

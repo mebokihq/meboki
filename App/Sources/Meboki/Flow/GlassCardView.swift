@@ -193,9 +193,9 @@ private struct SwapLine: View {
     }
 
     private var accessibilityText: String {
-        if swap.new.isEmpty { return "Remove “\(swap.old)”" }
-        if swap.old.isEmpty { return "Add “\(swap.new)”" }
-        return "Replace “\(swap.old)” with “\(swap.new)”"
+        if swap.new.isEmpty { return String(localized: "Remove “\(swap.old)”") }
+        if swap.old.isEmpty { return String(localized: "Add “\(swap.new)”") }
+        return String(localized: "Replace “\(swap.old)” with “\(swap.new)”")
     }
 }
 
@@ -214,7 +214,7 @@ final class CardPanel {
 
     init() {
         hosted = HostedPanel(GlassCardRoot(state: nil, appear: appear), canBecomeKey: true)
-        hosted.panel.setAccessibilityLabel("Meboki fix")
+        hosted.panel.setAccessibilityLabel(String(localized: "Meboki fix"))
     }
 
     private var actions: CardActions {

@@ -61,7 +61,7 @@ struct ModelsPane: View {
                 }
             }
             SettingsFootnote(symbol: "lock.shield",
-                             text: "Models run on this Mac. Files come from pinned Hugging Face commits and are checked with SHA-256.") {
+                             text: String(localized: "Models run on this Mac. Files come from pinned Hugging Face commits and are checked with SHA-256.")) {
                 Button("Show models folder", action: model.actions.showModelsFolder).buttonStyle(.dsLink)
             }
             SettingsGroupHeader("Memory")
@@ -106,13 +106,13 @@ private struct ModelStatus {
     /// The row's status: "In use", "Downloaded", "Downloading 53%", "Paused at 53%", "Checking the file…",
     /// "Download failed", or the download size.
     func text(_ m: ModelInfo) -> String {
-        if inUse { return "In use" }
+        if inUse { return String(localized: "In use") }
         switch download {
-        case .downloading: return "Downloading \(percent)%"
-        case .paused: return "Paused at \(percent)%"
-        case .verifying: return "Checking the file…"
-        case .failed: return "Download failed"
-        case nil: return installed ? "Downloaded" : ModelFormat.gb(m.bytes) + " download"
+        case .downloading: return String(localized: "Downloading \(percent)%")
+        case .paused: return String(localized: "Paused at \(percent)%")
+        case .verifying: return String(localized: "Checking the file…")
+        case .failed: return String(localized: "Download failed")
+        case nil: return installed ? String(localized: "Downloaded") : String(localized: "\(ModelFormat.gb(m.bytes)) download")
         }
     }
 
@@ -130,7 +130,7 @@ private enum ModelFormat {
     /// "53% · 1.51 of 2.84 GB".
     static func progress(written: Int64, total: Int64) -> String {
         let pct = total > 0 ? Int((Double(written) / Double(total) * 100).rounded(.down)) : 0
-        return "\(pct)% · " + String(format: "%.2f of %.2f GB", Double(written) / 1e9, Double(total) / 1e9)
+        return "\(pct)% · " + String(format: String(localized: "%.2f of %.2f GB"), Double(written) / 1e9, Double(total) / 1e9)
     }
 
     /// Peak memory over 45% of RAM slows the Mac (PLAN.md §3).
@@ -169,8 +169,8 @@ private struct ModelListRow: View {
                     .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
-            .help(status.inUse ? "In use" : canUse ? "Use \(info.shortName)" : "Download it first")
-            .accessibilityLabel(status.inUse ? "\(info.shortName), in use" : "Use \(info.shortName)")
+            .help(status.inUse ? String(localized: "In use") : canUse ? String(localized: "Use \(info.shortName)") : String(localized: "Download it first"))
+            .accessibilityLabel(status.inUse ? String(localized: "\(info.shortName), in use") : String(localized: "Use \(info.shortName)"))
             .accessibilityAddTraits(status.inUse ? [.isButton, .isSelected] : .isButton)
             Button(action: inspect) {
                 HStack(spacing: 12) {
@@ -200,9 +200,8 @@ private struct ModelListRow: View {
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
-            .accessibilityLabel(info.shortName + (recommended ? ", recommended for your Mac" : ""))
-            .accessibilityValue("\(status.text(info)). Accuracy \(info.ratings.accuracy) of 5, speed \(info.ratings.speed) of 5, "
-                                + "\(info.ratings.memoryWord.lowercased()) memory")
+            .accessibilityLabel(info.shortName + (recommended ? String(localized: ", recommended for your Mac") : ""))
+            .accessibilityValue(String(localized: "\(status.text(info)). Accuracy \(info.ratings.accuracy) of 5, speed \(info.ratings.speed) of 5, \(info.ratings.memoryWord.lowercased()) memory"))
             .accessibilityHint("Shows the details below")
             .accessibilityAddTraits(inspected ? [.isButton, .isSelected] : .isButton)
         }
@@ -220,9 +219,9 @@ private struct MiniScales: View {
 
     var body: some View {
         HStack(spacing: 8) {
-            column("Acc") { ScaleDots(value: info.ratings.accuracy, dot: 5) }
-            column("Speed") { ScaleDots(value: info.ratings.speed, dot: 5) }
-            column("Mem") { MemoryScale(value: info.ratings.memory, heavy: ModelFormat.heavy(info), small: true) }
+            column(String(localized: "Acc")) { ScaleDots(value: info.ratings.accuracy, dot: 5) }
+            column(String(localized: "Speed")) { ScaleDots(value: info.ratings.speed, dot: 5) }
+            column(String(localized: "Mem")) { MemoryScale(value: info.ratings.memory, heavy: ModelFormat.heavy(info), small: true) }
         }
         .accessibilityHidden(true)
     }
@@ -289,20 +288,20 @@ private struct ModelDetail: View {
         VStack(alignment: .leading, spacing: 12) {
             header
             HStack(spacing: 8) {
-                tile("Accuracy", detail: "Fixed \(info.errorsFixed) of 45 test mistakes") {
+                tile(String(localized: "Accuracy"), detail: String(localized: "Fixed \(info.errorsFixed) of 45 test mistakes")) {
                     ScaleDots(value: info.ratings.accuracy)
                 }
-                tile("Speed", detail: String(format: "About %.1f s per paragraph", info.paragraphSeconds)) {
+                tile(String(localized: "Speed"), detail: String(format: String(localized: "About %.1f s per paragraph"), info.paragraphSeconds)) {
                     ScaleDots(value: info.ratings.speed)
                 }
-                tile("Memory · \(info.ratings.memoryWord)",
-                     detail: String(format: "Up to %g GB of %d GB", (info.peakMemoryGB * 10).rounded() / 10, Catalog.ramGB)) {
+                tile(String(localized: "Memory · \(info.ratings.memoryWord)"),
+                     detail: String(format: String(localized: "Up to %g GB of %d GB"), (info.peakMemoryGB * 10).rounded() / 10, Catalog.ramGB)) {
                     MemoryScale(value: info.ratings.memory, heavy: ModelFormat.heavy(info))
                 }
             }
             if ModelFormat.heavy(info) {
                 note("exclamationmark.triangle.fill", DS.catPunctuation,
-                     String(format: "Uses up to %g GB, almost half of this Mac's %d GB. Other apps may slow down while it checks.",
+                     String(format: String(localized: "Uses up to %g GB, almost half of this Mac's %d GB. Other apps may slow down while it checks."),
                             (info.peakMemoryGB * 10).rounded() / 10, Catalog.ramGB))
             }
             progress
@@ -322,7 +321,7 @@ private struct ModelDetail: View {
         }
         .padding(14)
         .accessibilityElement(children: .contain)
-        .accessibilityLabel("\(info.shortName) details")
+        .accessibilityLabel(String(localized: "\(info.shortName) details"))
     }
 
     private var header: some View {
@@ -373,7 +372,7 @@ private struct ModelDetail: View {
         case .downloading(let w, let t), .paused(let w, let t):
             VStack(alignment: .leading, spacing: 3) {
                 DSMeter(value: status.download?.fraction ?? 0, height: 6).frame(maxWidth: 300)
-                Text((status.isPaused ? "Paused · " : "") + ModelFormat.progress(written: w, total: t))
+                Text((status.isPaused ? String(localized: "Paused · ") : "") + ModelFormat.progress(written: w, total: t))
                     .font(DS.Font.footnote)
                     .monospacedDigit()
                     .foregroundStyle(DS.textSecondary)
@@ -405,7 +404,7 @@ private struct ModelDetail: View {
                 Button("Use \(info.shortName)") { actions.useModel(info) }.buttonStyle(.ds(.primary, small: true))
             } else {
                 Button { actions.download(info) } label: {
-                    DSLabel("Download " + ModelFormat.gb(info.bytes), systemImage: "arrow.down.to.line")
+                    DSLabel(verbatim: String(localized: "Download \(ModelFormat.gb(info.bytes))"), systemImage: "arrow.down.to.line", kbd: nil)
                 }
                 .buttonStyle(.ds(.primary, small: true))
                 .disabled(diskShortage != nil)
@@ -419,12 +418,12 @@ private struct ModelDetail: View {
         let discard = !status.installed && (status.isPaused || status.isFailed)
         if status.installed || discard {
             Button { actions.delete(info) } label: {
-                DSLabel(discard ? "Discard…" : "Delete…", systemImage: "trash")
+                DSLabel(discard ? String(localized: "Discard…") : String(localized: "Delete…"), systemImage: "trash")
             }
             .buttonStyle(.ds(.secondary, small: true))
             .disabled(status.selected && status.installed)
-            .help(status.selected && status.installed ? "Switch to another model to delete this one"
-                                                       : "Delete \(info.shortName) from this Mac")
+            .help(status.selected && status.installed ? String(localized: "Switch to another model to delete this one")
+                                                       : String(localized: "Delete \(info.shortName) from this Mac"))
         }
     }
 
@@ -434,7 +433,7 @@ private struct ModelDetail: View {
             Label("Takes \(ModelFormat.gb2(info.bytes)) on disk", systemImage: "internaldrive")
                 .font(DS.Font.caption).foregroundStyle(DS.textSecondary).labelStyle(.titleAndIcon)
         } else if diskShortage == nil, let free = ModelStore.freeSpace {
-            Label("Needs \(ModelFormat.gb(remaining + ModelStore.spaceMargin)) · \(String(format: "%.0f GB", Double(free) / 1e9)) free",
+            Label("Needs \(ModelFormat.gb(remaining + ModelStore.spaceMargin)) · \(String(format: "%.0f", Double(free) / 1e9)) GB free",
                   systemImage: "internaldrive")
                 .font(DS.Font.caption).foregroundStyle(DS.textSecondary).monospacedDigit()
         }
@@ -457,7 +456,7 @@ private struct ModelDetail: View {
         }
         let needed = remaining + ModelStore.spaceMargin
         guard free < needed else { return nil }
-        return String(format: "Not enough disk space: needs %.1f GB, this Mac has %.1f GB free. Delete a model or free up space.",
+        return String(format: String(localized: "Not enough disk space: needs %.1f GB, this Mac has %.1f GB free. Delete a model or free up space."),
                       Double(needed) / 1e9, Double(free) / 1e9)
     }
 }
@@ -482,7 +481,7 @@ private struct AppleListRow: View {
     private var lost: Bool { inUse && !availability.isAvailable }
 
     private var statusText: String {
-        lost ? "Selected, but " + AppleIntelligence.shortStatus(availability).lowercased()
+        lost ? String(localized: "Selected, but ") + AppleIntelligence.shortStatus(availability).lowercased()
              : AppleIntelligence.statusText(availability, inUse: inUse)
     }
 
@@ -503,8 +502,8 @@ private struct AppleListRow: View {
                     .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
-            .help(active ? "In use" : canUse ? "Use \(AppleModel.displayName)" : AppleModel.unavailableMessage(availability))
-            .accessibilityLabel(active ? "\(AppleModel.displayName), in use" : "Use \(AppleModel.displayName)")
+            .help(active ? String(localized: "In use") : canUse ? String(localized: "Use \(AppleModel.displayName)") : AppleModel.unavailableMessage(availability))
+            .accessibilityLabel(active ? String(localized: "\(AppleModel.displayName), in use") : String(localized: "Use \(AppleModel.displayName)"))
             .accessibilityAddTraits(active ? [.isButton, .isSelected] : .isButton)
             Button(action: inspect) {
                 HStack(spacing: 12) {
@@ -522,9 +521,9 @@ private struct AppleListRow: View {
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
                     HStack(spacing: 8) {
-                        scaleColumn("Acc") { ScaleDots(value: AppleModel.accuracyRating, dot: 5) }
-                        scaleColumn("Speed") { ScaleDots(value: AppleModel.speedRating, dot: 5) }
-                        scaleColumn("Mem") {
+                        scaleColumn(String(localized: "Acc")) { ScaleDots(value: AppleModel.accuracyRating, dot: 5) }
+                        scaleColumn(String(localized: "Speed")) { ScaleDots(value: AppleModel.speedRating, dot: 5) }
+                        scaleColumn(String(localized: "Mem")) {
                             Text("Built in").font(.system(size: 8.5)).foregroundStyle(DS.textTertiary).fixedSize()
                         }
                     }
@@ -540,9 +539,8 @@ private struct AppleListRow: View {
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
-            .accessibilityLabel(AppleModel.displayName + (recommended ? ", recommended" : ""))
-            .accessibilityValue("Built into macOS. \(statusText). Accuracy \(AppleModel.accuracyRating) of 5, "
-                                + "speed \(AppleModel.speedRating) of 5, no extra memory")
+            .accessibilityLabel(AppleModel.displayName + (recommended ? String(localized: ", recommended") : ""))
+            .accessibilityValue(String(localized: "Built into macOS. \(statusText). Accuracy \(AppleModel.accuracyRating) of 5, speed \(AppleModel.speedRating) of 5, no extra memory"))
             .accessibilityHint("Shows the details below")
             .accessibilityAddTraits(inspected ? [.isButton, .isSelected] : .isButton)
         }
@@ -592,16 +590,16 @@ private struct AppleModelDetail: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
             }
             HStack(spacing: 8) {
-                tile("Accuracy", "Fixed \(AppleModel.errorsFixed) of 45 test mistakes") {
+                tile(String(localized: "Accuracy"), String(localized: "Fixed \(AppleModel.errorsFixed) of 45 test mistakes")) {
                     ScaleDots(value: AppleModel.accuracyRating)
                 }
-                tile("Speed", String(format: "About %.1f s per paragraph", AppleModel.paragraphSeconds)) {
+                tile(String(localized: "Speed"), String(format: String(localized: "About %.1f s per paragraph"), AppleModel.paragraphSeconds)) {
                     ScaleDots(value: AppleModel.speedRating)
                 }
-                tile("Memory · Built in", "No extra memory or download") { EmptyView() }
+                tile(String(localized: "Memory · Built in"), String(localized: "No extra memory or download")) { EmptyView() }
             }
             note("lock.shield", DS.textSecondary,
-                 "Apple's on-device model, part of macOS. It isn't an open model. The text you check stays on this Mac.")
+                 String(localized: "Apple's on-device model, part of macOS. It isn't an open model. The text you check stays on this Mac."))
             switch availability {
             case .available:
                 if !inUse {
@@ -609,25 +607,25 @@ private struct AppleModelDetail: View {
                 }
             case .notEnabled:
                 note("exclamationmark.triangle.fill", DS.catPunctuation,
-                     "Apple Intelligence is off. Turn it on in System Settings › Apple Intelligence & Siri; macOS then prepares the model.")
+                     String(localized: "Apple Intelligence is off. Turn it on in System Settings › Apple Intelligence & Siri; macOS then prepares the model."))
                 Button("Open System Settings", action: actions.openAppleSettings).buttonStyle(.ds(.secondary, small: true))
             case .modelNotReady:
                 note("hourglass", DS.textSecondary,
-                     "macOS is still preparing the model. It downloads in the background after Apple Intelligence is turned on.")
+                     String(localized: "macOS is still preparing the model. It downloads in the background after Apple Intelligence is turned on."))
             case .deviceNotEligible:
                 note("exclamationmark.triangle.fill", DS.catPunctuation,
-                     "Apple Intelligence isn't supported on this Mac, or in its current region or language.")
+                     String(localized: "Apple Intelligence isn't supported on this Mac, or in its current region or language."))
             case .osTooOld:
-                note("info.circle", DS.textSecondary, "Needs macOS 26 or later with Apple Intelligence on.")
+                note("info.circle", DS.textSecondary, String(localized: "Needs macOS 26 or later with Apple Intelligence on."))
             }
             if inUse && !availability.isAvailable {
                 note("exclamationmark.triangle.fill", DS.catSpelling,
-                     "Checks are set to Apple Intelligence, which isn't available now. Choose another model above.")
+                     String(localized: "Checks are set to Apple Intelligence, which isn't available now. Choose another model above."))
             }
         }
         .padding(14)
         .accessibilityElement(children: .contain)
-        .accessibilityLabel("\(AppleModel.displayName) details")
+        .accessibilityLabel(String(localized: "\(AppleModel.displayName) details"))
     }
 
     private func tile(_ title: String, _ detail: String, @ViewBuilder scale: () -> some View) -> some View {
@@ -763,7 +761,7 @@ private struct CloudSection: View {
     // MARK: Model
 
     private var modelRow: some View {
-        SettingsRow("Model", subtitle: Self.stats(cloudModel)) {
+        SettingsRow(String(localized: "Model"), subtitle: Self.stats(cloudModel)) {
             Menu {
                 ForEach(CloudCatalog.models(for: provider)) { m in
                     Button {
@@ -773,7 +771,7 @@ private struct CloudSection: View {
                     }
                 }
                 Divider()
-                Button(cloudModel.isCustom ? "Other: \(cloudModel.id)…" : "Other model ID…") {
+                Button(cloudModel.isCustom ? String(localized: "Other: \(cloudModel.id)…") : String(localized: "Other model ID…")) {
                     customDraft = cloudModel.isCustom ? cloudModel.id : ""
                     editingCustom = true
                 }
@@ -787,8 +785,8 @@ private struct CloudSection: View {
     }
 
     private var customRow: some View {
-        SettingsRow("Model ID", subtitle: provider == .openRouter ? "As on openrouter.ai, like “mistralai/mistral-small”"
-                                                                    : "As in the OpenAI docs, like “gpt-6-luna”") {
+        SettingsRow(String(localized: "Model ID"), subtitle: provider == .openRouter ? String(localized: "As on openrouter.ai, like “mistralai/mistral-small”")
+                                                                    : String(localized: "As in the OpenAI docs, like “gpt-6-luna”")) {
             HStack(spacing: 8) {
                 TextField(provider == .openRouter ? "vendor/model" : "model", text: $customDraft)
                     .textFieldStyle(.plain)
@@ -822,9 +820,9 @@ private struct CloudSection: View {
     /// "45/45 errors fixed · 0.7 s · $0.04 per 1,000 checks".
     static func stats(_ m: CloudModel) -> String {
         guard let fixed = m.errorsFixed, let s = m.latencySeconds, let cost = m.costPer1000Checks else {
-            return "Not benchmarked. Thinking stays at the model's default, which can be slow"
+            return String(localized: "Not benchmarked. Thinking stays at the model's default, which can be slow")
         }
-        return "\(fixed)/45 errors fixed · " + String(format: "%.1f s · $%.2f per 1,000 checks", s, cost)
+        return String(localized: "\(fixed)/45 errors fixed · ") + String(format: String(localized: "%.1f s · $%.2f per 1,000 checks"), s, cost)
     }
 
     // MARK: Use
@@ -875,11 +873,9 @@ private struct CloudSection: View {
     private var privacyNote: String {
         switch provider {
         case .openRouter:
-            "Cloud is off until you press Use. Then the text you check goes to OpenRouter, routed only to hosts "
-                + "with zero data retention. Keys stay in your Keychain."
+            String(localized: "Cloud is off until you press Use. Then the text you check goes to OpenRouter, routed only to hosts with zero data retention. Keys stay in your Keychain.")
         case .openAI:
-            "Cloud is off until you press Use. Then the text you check goes to OpenAI with storage off; OpenAI "
-                + "may keep API data up to 30 days for abuse checks. Keys stay in your Keychain."
+            String(localized: "Cloud is off until you press Use. Then the text you check goes to OpenAI with storage off; OpenAI may keep API data up to 30 days for abuse checks. Keys stay in your Keychain.")
         }
     }
 }

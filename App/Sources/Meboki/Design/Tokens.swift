@@ -159,19 +159,19 @@ enum ColorTone: String, CaseIterable, Identifiable, Sendable {
 
     var title: String {
         switch self {
-        case .current: "Vivid"
-        case .eased: "Eased"
-        case .muted: "Muted"
-        case .dusty: "Dusty"
+        case .current: String(localized: "Vivid")
+        case .eased: String(localized: "Eased")
+        case .muted: String(localized: "Muted")
+        case .dusty: String(localized: "Dusty")
         }
     }
 
     var detail: String {
         switch self {
-        case .current: "Full macOS colors."
-        case .eased: "A touch calmer, same feel."
-        case .muted: "Clearly softer, still bright."
-        case .dusty: "Quiet, slightly greyed."
+        case .current: String(localized: "Full macOS colors.")
+        case .eased: String(localized: "A touch calmer, same feel.")
+        case .muted: String(localized: "Clearly softer, still bright.")
+        case .dusty: String(localized: "Quiet, slightly greyed.")
         }
     }
 }

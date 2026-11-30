@@ -28,7 +28,7 @@ Quick start: `swift build && swift test`, then `Scripts/make-app.sh --install` t
 
 - **Popups** (Settings › General): glass card, anchored bubble, or island (a dark capsule under the menu bar that takes ⏎ ⇧⏎ ⇥ ← → Esc and passes other keys on). Card and bubble show messages and the done line as glass toasts.
 - **Menu bar:** left-click opens the popover (status, Check focused field, Pause in {App}, English, Check level, model row); right-click opens the debug menu.
-- **Settings** (⌘,): General, Appearance (`ColorTone`, `DS.tone`; popup opacity `DS.popupOpacity`, underline wave `DS.underlineCurve`), Writing, Models (local download with SHA-256 check; BYOK cloud), Apps (On / Casual / Manual / Off), Shortcuts, Privacy, Licence, About.
+- **Settings** (⌘,): General, Appearance (Interface language `InterfaceLanguage`: the app's `AppleLanguages`, applies after Restart Meboki; `ColorTone`, `DS.tone`; popup opacity `DS.popupOpacity`, underline wave `DS.underlineCurve`), Writing, Models (local download with SHA-256 check; BYOK cloud), Apps (On / Casual / Manual / Off), Shortcuts, Privacy, Licence, About.
 - **Writing settings:** the English variant (US/UK) picks the prompt once per session. Check for, Casual mode and Protect names/code/links are post-filters on the reply (`EditFilter`), never prompt text.
 - **Onboarding:** first launch opens the Welcome window (Accessibility with a live-detected grant, model download only on button press, sample check). Reopen from the right-click menu or Settings › About.
 - Windows the app opens on its own (notices, updates) never activate it, so the keyboard stays in the app being typed in.
@@ -102,6 +102,7 @@ App/Sources/Meboki/             menu-bar app (AppKit + SwiftUI), target "Meboki"
   Licence/TrialEndedWindow.swift  the one-time notice window (trial ended / key no longer valid), `TrialEndedView`, `TrialEndedWindowController` (shown without activating)
   Licence/LicenceDemo.swift     DEBUG demos: `LicenceDemo` (own manager forced into a state), `TrialEndedDemo`, `PopoverDemo`, `DemoSnapshot`
   Settings/APIKeyStore.swift    BYOK API keys in the login Keychain (one item per provider)
+  Settings/InterfaceLanguage.swift  Settings › Appearance › Interface language: System / English / Deutsch via the app's `AppleLanguages`, restart
   Settings/Shortcut.swift       recorded global shortcut (key code, Carbon modifiers, glyphs), macOS-shortcut conflict check
   Settings/SettingsWindow.swift Settings window (800 × 580 default, resizable to min 800 × 500, size remembered in `settingsWindowSize`; traffic lights in the glass sidebar, search, toast), SettingsModel, recorder key monitor
   Settings/SettingsComponents.swift  group, row, key field, footnote, app icon
@@ -166,7 +167,9 @@ Packages/Core/Sources/MebokiCore/        pure Swift, no AppKit, unit-tested
 Packages/Core/Tests/            Swift Testing suites
 App/Info.plist                  bundle ID com.meboki.app, LSUIElement, CFBundleIconFile AppIcon
 App/Art/                        icon and DMG background sources (SVG) and rendered files
+App/Localization/               <lang>.lproj/Localizable.strings: interface translations (keys = the English text), bundled into Contents/Resources
 App/WhatsNew/                   whatsnew.json (hand-written per release, newest first) + images/; bundled into Contents/Resources/WhatsNew
+Scripts/check-strings.py        builds with the compiler's list of localizable strings and reports missing, stale and %-format-mismatched translations per language
 Scripts/check-whats-new.py      checks whatsnew.json: shape on every build; release.sh fails without a new, edited entry for the version; --html writes Sparkle's notes
 Scripts/build-llama-server.sh   static Metal llama-server (llama.cpp, no OpenSSL) → Vendor/bin/
 Scripts/make-app.sh             build + bundle (llama-server, Sparkle.framework) + sign inside out (Developer ID with hardened runtime + timestamp when the keychain has one, else Local Code Signing) → build/Meboki.app; --install → ~/Applications; `MEBOKI_FEED_URL` + `MEBOKI_UPDATE_KEY` turn the updater on
@@ -218,6 +221,7 @@ Run `swift build` and `swift test` after every change. For app changes, also run
 - **Model weights are never committed or bundled.** They're downloaded at runtime from pinned Hugging Face commits with SHA256. `*.gguf`, `Vendor/`, `.deps/` and `build/` are gitignored.
 - `llama-server` must link only system libraries. `build-llama-server.sh` checks this, so keep `-DLLAMA_OPENSSL=OFF`.
 - The core package must stay free of AppKit, so it can be reused (Windows, a CLI, tests).
+- **UI text is localized** (English and German): `Text("…")`/`Button("…")` literals, `String(localized: "…")` where a `String` is needed, and the Settings / design components localize literals (`String.LocalizationValue` inits). Never localize text used as data (raw values, defaults keys, comparisons, logs, the prompt, practice and demo text with mistakes). After adding or changing UI text, add the German line to `App/Localization/de.lproj/Localizable.strings` and run `Scripts/check-strings.py`.
 - Swift 6 toolchain in Swift 5 language mode (`swiftLanguageModes: [.v5]`). App types that touch UI are `@MainActor`.
 - This repository is public source: keep private plans, pricing, licensing and business notes out of it (code, comments, commit messages, docs).
 

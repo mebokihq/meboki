@@ -40,14 +40,14 @@ public enum CloudProvider: String, CaseIterable, Sendable {
     /// A pasted key that can't be this provider's (a likely mix-up), with the reason. Nil when it looks right.
     public func keyProblem(_ key: String) -> String? {
         let k = key.trimmingCharacters(in: .whitespacesAndNewlines)
-        if k.isEmpty { return "Paste a key first." }
-        if k.contains(where: \.isWhitespace) { return "A key has no spaces." }
+        if k.isEmpty { return String(localized: "Paste a key first.") }
+        if k.contains(where: \.isWhitespace) { return String(localized: "A key has no spaces.") }
         switch self {
         case .openRouter:
-            if !k.hasPrefix("sk-or-") { return "OpenRouter keys start with “sk-or-”." }
+            if !k.hasPrefix("sk-or-") { return String(localized: "OpenRouter keys start with “sk-or-”.") }
         case .openAI:
-            if k.hasPrefix("sk-or-") { return "That's an OpenRouter key. Pick OpenRouter above." }
-            if !k.hasPrefix("sk-") { return "OpenAI keys start with “sk-”." }
+            if k.hasPrefix("sk-or-") { return String(localized: "That's an OpenRouter key. Pick OpenRouter above.") }
+            if !k.hasPrefix("sk-") { return String(localized: "OpenAI keys start with “sk-”.") }
         }
         return nil
     }

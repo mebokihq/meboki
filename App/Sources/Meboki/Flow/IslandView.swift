@@ -160,7 +160,7 @@ struct IslandView: View {
         .onTapGesture { if content.isReview { actions.togglePin() } }
         .accessibilityElement(children: content.isReview ? .contain : .combine)
         // VoiceOver can't hover: this action opens the expanded part (reason, next fixes, Skip, Apply this).
-        .accessibilityAction(named: expanded ? "Hide details" : "Show details") {
+        .accessibilityAction(named: Text(expanded ? String(localized: "Hide details") : String(localized: "Show details"))) {
             if content.isReview { actions.togglePin() }
         }
     }
@@ -188,12 +188,12 @@ struct IslandView: View {
         if let update = r.update { UpdatePill(badge: update, hud: true, action: actions.update) }
         Button(action: r.pending > 1 ? actions.applyAll : actions.applyOne) {
             HStack(spacing: 6) {
-                Text(r.pending > 1 ? "Apply all \(r.pending)" : "Apply")
+                Text(r.pending > 1 ? String(localized: "Apply all \(r.pending)") : String(localized: "Apply"))
                 Kbd("⏎").environment(\.dsOnAccent, true)
             }
         }
         .buttonStyle(IslandPillStyle())
-        .dsKeyLabel(r.pending > 1 ? "Apply all \(r.pending) fixes" : "Apply", kbd: "⏎")
+        .dsKeyLabel(r.pending > 1 ? String(localized: "Apply all \(r.pending) fixes") : String(localized: "Apply"), kbd: "⏎")
         Text("\(r.position)/\(r.pending)")
             .font(.system(size: 12))
             .monospacedDigit()
@@ -211,9 +211,9 @@ struct IslandView: View {
     }
 
     static func spoken(_ swap: FixSwap) -> String {
-        if swap.new.isEmpty { return "remove “\(swap.old)”" }
-        if swap.old.isEmpty { return "add “\(swap.new)”" }
-        return "“\(swap.old)” to “\(swap.new)”"
+        if swap.new.isEmpty { return String(localized: "remove “\(swap.old)”") }
+        if swap.old.isEmpty { return String(localized: "add “\(swap.new)”") }
+        return String(localized: "“\(swap.old)” to “\(swap.new)”")
     }
 }
 
@@ -310,9 +310,9 @@ private struct IslandMore: View {
         .padding(EdgeInsets(top: 2, leading: 16, bottom: 14, trailing: 16))
     }
 
-    private func label(_ title: String, _ kbd: String) -> some View {
+    private func label(_ title: String.LocalizationValue, _ kbd: String) -> some View {
         HStack(spacing: 6) {
-            Text(title)
+            Text(String(localized: title))
             Kbd(kbd)
         }
     }

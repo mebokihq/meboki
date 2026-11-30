@@ -11,11 +11,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private lazy var popover = PopoverPanel(settings: settings)
     /// The app checks run in: the frontmost app, or the last one before Meboki came forward.
     private var targetApp: NSRunningApplication?
-    private let statusLine = NSMenuItem(title: "Starting…", action: nil, keyEquivalent: "")
-    private let permissionItem = NSMenuItem(title: "Grant Accessibility Permission…", action: #selector(grantPermission), keyEquivalent: "")
-    private let checkItem = NSMenuItem(title: "Proofread Focused Field", action: #selector(proofreadFromMenu), keyEquivalent: "")
+    private let statusLine = NSMenuItem(title: String(localized: "Starting…"), action: nil, keyEquivalent: "")
+    private let permissionItem = NSMenuItem(title: String(localized: "Grant Accessibility Permission…"), action: #selector(grantPermission), keyEquivalent: "")
+    private let checkItem = NSMenuItem(title: String(localized: "Proofread Focused Field"), action: #selector(proofreadFromMenu), keyEquivalent: "")
     /// Frees the local model's memory now (the next check loads it again); shown while it's loaded.
-    private let unloadItem = NSMenuItem(title: "Unload Model", action: #selector(unloadModel), keyEquivalent: "")
+    private let unloadItem = NSMenuItem(title: String(localized: "Unload Model"), action: #selector(unloadModel), keyEquivalent: "")
 
     private let server = ServerManager()
     private let store = ModelStore()
@@ -400,8 +400,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         if !registerHotKey() {
             let shortcut = settings.hotkey.display
             DispatchQueue.main.asyncAfter(deadline: .now() + 1) {
-                self.toast(.warning, "\(shortcut) is taken by another app.",
-                           detail: "Choose another shortcut in Settings › Shortcuts", symbol: "exclamationmark.triangle",
+                self.toast(.warning, String(localized: "\(shortcut) is taken by another app."),
+                           detail: String(localized: "Choose another shortcut in Settings › Shortcuts"), symbol: "exclamationmark.triangle",
                            near: nil, duration: 8)
             }
         }
@@ -497,23 +497,23 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         menu.addItem(checkItem)
         menu.addItem(permissionItem)
         menu.addItem(.separator())
-        menu.addItem(NSMenuItem(title: "Settings…", action: #selector(showSettingsFromMenu), keyEquivalent: ","))
-        menu.addItem(NSMenuItem(title: "Welcome Guide…", action: #selector(showOnboardingFromMenu), keyEquivalent: ""))
-        menu.addItem(NSMenuItem(title: "What's New…", action: #selector(showWhatsNewFromMenu), keyEquivalent: ""))
+        menu.addItem(NSMenuItem(title: String(localized: "Settings…"), action: #selector(showSettingsFromMenu), keyEquivalent: ","))
+        menu.addItem(NSMenuItem(title: String(localized: "Welcome Guide…"), action: #selector(showOnboardingFromMenu), keyEquivalent: ""))
+        menu.addItem(NSMenuItem(title: String(localized: "What's New…"), action: #selector(showWhatsNewFromMenu), keyEquivalent: ""))
         if updates.isEnabled {
             menu.addItem(NSMenuItem(title: UpdateText.checkNow, action: #selector(checkForUpdatesFromMenu), keyEquivalent: ""))
         }
         menu.addItem(.separator())
         menu.addItem(unloadItem)
-        menu.addItem(NSMenuItem(title: "Show Models Folder", action: #selector(showModels), keyEquivalent: ""))
-        menu.addItem(NSMenuItem(title: "Show Meboki Log", action: #selector(showAppLog), keyEquivalent: ""))
-        menu.addItem(NSMenuItem(title: "Show Server Log", action: #selector(showLog), keyEquivalent: ""))
+        menu.addItem(NSMenuItem(title: String(localized: "Show Models Folder"), action: #selector(showModels), keyEquivalent: ""))
+        menu.addItem(NSMenuItem(title: String(localized: "Show Meboki Log"), action: #selector(showAppLog), keyEquivalent: ""))
+        menu.addItem(NSMenuItem(title: String(localized: "Show Server Log"), action: #selector(showLog), keyEquivalent: ""))
         #if DEBUG
         menu.addItem(NSMenuItem(title: "Component Gallery (Debug)", action: #selector(showGallery), keyEquivalent: ""))
         menu.addItem(buildLicenceDebugMenu())
         #endif
         menu.addItem(.separator())
-        menu.addItem(NSMenuItem(title: "Quit Meboki", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q"))
+        menu.addItem(NSMenuItem(title: String(localized: "Quit Meboki"), action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q"))
         for item in menu.items where item.action != nil && item.target == nil && item.action != #selector(NSApplication.terminate(_:)) {
             item.target = self
         }
@@ -676,7 +676,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             // A build whose version has no entry, or a hidden one, shows the newest entry that has text.
             let releases = WhatsNew.releases(all, from: nil, to: current)
             guard let shown = releases.isEmpty ? all.first(where: { !$0.isEmpty }).map({ [$0] }) : releases else {
-                self.toast(.info, "Nothing to show", detail: "This build has no release notes", symbol: "info",
+                self.toast(.info, String(localized: "Nothing to show"), detail: String(localized: "This build has no release notes"), symbol: "info",
                            near: nil, duration: 4)
                 return
             }
@@ -770,9 +770,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
         settings.lastDayNoticeShown = true
         Log.write("licence: last-day toast shown")
-        toast(.info, "Last day of the full trial",
-              detail: "From tomorrow Meboki checks only on \(settings.hotkey.display)",
-              symbol: "clock", actionTitle: "Details", action: { [weak self] in self?.showLicence() },
+        toast(.info, String(localized: "Last day of the full trial"),
+              detail: String(localized: "From tomorrow Meboki checks only on \(settings.hotkey.display)"),
+              symbol: "clock", actionTitle: String(localized: "Details"), action: { [weak self] in self?.showLicence() },
               near: nil, duration: 10)
     }
 
@@ -807,7 +807,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             model.licenceError = nil
             if quiet { Log.write("licence: activated by link during onboarding"); return }
             showLicence()
-            model.showToast(.success, "Licensed to \(info.email)")
+            model.showToast(.success, String(localized: "Licensed to \(info.email)"))
         case .failure(let error):
             Log.write("licence: activation by URL failed (\(error))")
             model.licenceKeyDraft = key
@@ -893,13 +893,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             Log.write("launch at login: \(on ? "register" : "unregister") failed: \(error.localizedDescription)")
             if service.status == .requiresApproval {
                 SMAppService.openSystemSettingsLoginItems()
-                return "Allow Meboki in System Settings › Login Items"
+                return String(localized: "Allow Meboki in System Settings › Login Items")
             }
-            return "Couldn't change Launch at login: \(error.localizedDescription)"
+            return String(localized: "Couldn't change Launch at login: \(error.localizedDescription)")
         }
         if service.status == .requiresApproval {
             SMAppService.openSystemSettingsLoginItems()
-            return "Allow Meboki in System Settings › Login Items"
+            return String(localized: "Allow Meboki in System Settings › Login Items")
         }
         return nil
     }
@@ -996,7 +996,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         } else if usingCloud {
             let c = settings.cloudModel
             engine = cloudKeys.contains(c.provider) ? .ready(model: c.name, cloud: true)
-                : .failed("no \(c.provider.name) API key")
+                : .failed(String(localized: "no \(c.provider.name) API key"))
         } else {
             let name = selectedModel.shortName
             switch server.state {
@@ -1028,9 +1028,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         refreshAppleModel()
         guard let backend = checkBackend() else {
             switch settings.modelSource {
-            case .cloud: throw TryError.notReady("No \(settings.cloudModel.provider.name) API key")
+            case .cloud: throw TryError.notReady(String(localized: "No \(settings.cloudModel.provider.name) API key"))
             case .apple: throw TryError.notReady(AppleModel.unavailableMessage(appleModel == .available ? .osTooOld : appleModel))
-            case .local: throw TryError.notReady("The model isn't ready yet")
+            case .local: throw TryError.notReady(String(localized: "The model isn't ready yet"))
             }
         }
         if usingLocal { server.noteUse() }
@@ -1065,7 +1065,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
                 try text.write(to: url, atomically: true, encoding: .utf8)
             } catch {
                 Log.write("onboarding: practice note not written: \(error.localizedDescription)")
-                onboarding?.model.showMessage(.error, "Couldn't create the practice note")
+                onboarding?.model.showMessage(.error, String(localized: "Couldn't create the practice note"))
                 return
             }
         }
@@ -1102,7 +1102,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     /// one stays. Returns an error message, or nil.
     private func applyShortcut(_ s: Shortcut) -> String? {
         if s == settings.hotkey { return nil }
-        if s.isSystemShortcut { return "\(s.display) is a macOS shortcut. Choose another one." }
+        if s.isSystemShortcut { return String(localized: "\(s.display) is a macOS shortcut. Choose another one.") }
         hotKey = nil
         if let new = HotKey(s, handler: { [weak self] in self?.proofread() }) {
             hotKey = new
@@ -1112,7 +1112,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
         Log.write("hotkey: \(s.display) refused (OSStatus \(HotKey.lastError))")
         registerHotKey()
-        return "That shortcut is taken by another app"
+        return String(localized: "That shortcut is taken by another app")
     }
 
     func menuNeedsUpdate(_ menu: NSMenu) {
@@ -1175,8 +1175,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         if usingApple {
             // No silent switch when the model is gone: the status says why (Settings › Models has the way back).
             statusLine.title = appleModel.isAvailable
-                ? "Ready · \(AppleModel.displayName) (built into macOS) · \(settings.hotkey.display)"
-                : "\(AppleIntelligence.shortStatus(appleModel)) · choose another model in Settings › Models"
+                ? String(localized: "Ready · \(AppleModel.displayName) (built into macOS) · \(settings.hotkey.display)")
+                : String(localized: "\(AppleIntelligence.shortStatus(appleModel)) · choose another model in Settings › Models")
             refreshPopover()
             refreshOnboarding()
             return
@@ -1184,19 +1184,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         if usingCloud {
             let m = settings.cloudModel
             statusLine.title = cloudKeys.contains(m.provider)
-                ? "Ready · \(m.name) via \(m.provider.name) (cloud) · \(settings.hotkey.display)"
-                : "No \(m.provider.name) API key · add one in Settings › Models"
+                ? String(localized: "Ready · \(m.name) via \(m.provider.name) (cloud) · \(settings.hotkey.display)")
+                : String(localized: "No \(m.provider.name) API key · add one in Settings › Models")
             refreshPopover()
             refreshOnboarding()
             return
         }
         switch server.state {
-        case .ready: text = "Ready · \(selectedModel.name) · \(settings.hotkey.display)"
-        case .starting: text = "Loading \(selectedModel.name)…"
-        case .unloaded: text = "Idle · \(selectedModel.name) unloaded, loads on the next check · \(settings.hotkey.display)"
-        case .failed(let msg): text = "Error: \(msg)"
-        case .stopped: text = downloadStatus ?? (store.isInstalled(selectedModel) ? "Model not running"
-                                                  : "No model downloaded · Settings › Models")
+        case .ready: text = String(localized: "Ready · \(selectedModel.name) · \(settings.hotkey.display)")
+        case .starting: text = String(localized: "Loading \(selectedModel.name)…")
+        case .unloaded: text = String(localized: "Idle · \(selectedModel.name) unloaded, loads on the next check · \(settings.hotkey.display)")
+        case .failed(let msg): text = String(localized: "Error: \(msg)")
+        case .stopped: text = downloadStatus ?? (store.isInstalled(selectedModel) ? String(localized: "Model not running")
+                                                  : String(localized: "No model downloaded · Settings › Models"))
         }
         statusLine.title = text
         refreshPopover()
@@ -1208,10 +1208,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         let m = selectedModel
         switch store.state(m) {
         case .downloading(let w, let t):
-            return "Downloading \(m.shortName)… " + String(format: "%.0f%%", t > 0 ? Double(w) / Double(t) * 100 : 0)
-        case .paused: return "Download paused · \(m.shortName) · resume it in Settings › Models"
-        case .verifying: return "Checking \(m.shortName)…"
-        case .failed(let msg): return "Download failed: \(msg)"
+            return String(localized: "Downloading \(m.shortName)…") + " "
+                + String(localized: "\(Int((t > 0 ? Double(w) / Double(t) * 100 : 0).rounded()))%")
+        case .paused: return String(localized: "Download paused · \(m.shortName) · resume it in Settings › Models")
+        case .verifying: return String(localized: "Checking \(m.shortName)…")
+        case .failed(let msg): return String(localized: "Download failed: \(msg)")
         case nil: return nil
         }
     }
@@ -1231,7 +1232,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         let m = selectedModel
         let app = targetApp.flatMap { $0.isTerminated ? nil : $0 }
         let paused = settings.isPaused(app?.bundleIdentifier)
-        let appName = app?.localizedName ?? "this app"
+        let appName = app?.localizedName ?? String(localized: "this app")
         let p = popover.model
         if usingApple {
             if p.cloudProvider != nil { p.cloudProvider = nil }
@@ -1249,7 +1250,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         if p.appName != app?.localizedName { p.appName = app?.localizedName }
         if p.hotkey != settings.hotkey.display { p.hotkey = settings.hotkey.display }
         if !AX.isTrusted(prompt: false) {
-            let s = PopoverStatus(kind: .error, text: "Needs Accessibility access · right-click the icon")
+            let s = PopoverStatus(kind: .error, text: String(localized: "Needs Accessibility access · right-click the icon"))
             if p.status != s { p.status = s }
         }
         // The icon's paused dot is for the frontmost app only (not Meboki's own windows).
@@ -1263,13 +1264,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         let label = "\(m.name) · \(m.provider.name)"
         let status: PopoverStatus
         if !cloudKeys.contains(m.provider) {
-            status = PopoverStatus(kind: .error, text: "No \(m.provider.name) API key")
+            status = PopoverStatus(kind: .error, text: String(localized: "No \(m.provider.name) API key"))
         } else if paused {
-            status = PopoverStatus(kind: .paused, text: "Paused in \(appName) · \(label)")
+            status = PopoverStatus(kind: .paused, text: String(localized: "Paused in \(appName) · \(label)"))
         } else if isChecking {
-            status = PopoverStatus(kind: .busy, text: "Checking · \(label)")
+            status = PopoverStatus(kind: .busy, text: String(localized: "Checking · \(label)"))
         } else {
-            status = PopoverStatus(kind: .ready, text: "Ready · \(label)")
+            status = PopoverStatus(kind: .ready, text: String(localized: "Ready · \(label)"))
         }
         let p = popover.model
         if p.status != status { p.status = status }
@@ -1279,8 +1280,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             p.modelName = m.name
             p.cloudProvider = m.provider.name
             p.cloudDetail = m.errorsFixed == nil
-                ? "Cloud · \(m.provider.name) · your key"
-                : "Cloud · \(m.provider.name) · " + String(format: "%.1f s per sentence", m.latencySeconds ?? 0)
+                ? String(localized: "Cloud · \(m.provider.name) · your key")
+                : String(localized: "Cloud · \(m.provider.name) ·") + " "
+                    + String(localized: "\(String(format: "%.1f", m.latencySeconds ?? 0)) s per sentence")
         }
     }
 
@@ -1292,11 +1294,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         if !appleModel.isAvailable {
             status = PopoverStatus(kind: .error, text: AppleIntelligence.shortStatus(appleModel))
         } else if paused {
-            status = PopoverStatus(kind: .paused, text: "Paused in \(appName) · \(name)")
+            status = PopoverStatus(kind: .paused, text: String(localized: "Paused in \(appName) · \(name)"))
         } else if isChecking {
-            status = PopoverStatus(kind: .busy, text: "Checking · \(name)")
+            status = PopoverStatus(kind: .busy, text: String(localized: "Checking · \(name)"))
         } else {
-            status = PopoverStatus(kind: .ready, text: "Ready · \(name)")
+            status = PopoverStatus(kind: .ready, text: String(localized: "Ready · \(name)"))
         }
         let p = popover.model
         if p.status != status { p.status = status }
@@ -1313,23 +1315,23 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         switch server.state {
         case .ready:
             if paused {
-                status = PopoverStatus(kind: .paused, text: "Paused in \(appName) · \(m.shortName)")
+                status = PopoverStatus(kind: .paused, text: String(localized: "Paused in \(appName) · \(m.shortName)"))
             } else if isChecking {
-                status = PopoverStatus(kind: .busy, text: "Checking · \(m.shortName)")
+                status = PopoverStatus(kind: .busy, text: String(localized: "Checking · \(m.shortName)"))
             } else {
-                status = PopoverStatus(kind: .ready, text: "Ready · \(m.shortName)")
+                status = PopoverStatus(kind: .ready, text: String(localized: "Ready · \(m.shortName)"))
             }
-        case .starting: status = PopoverStatus(kind: .busy, text: "Loading \(m.shortName)…")
+        case .starting: status = PopoverStatus(kind: .busy, text: String(localized: "Loading \(m.shortName)…"))
         case .unloaded:
             status = paused
-                ? PopoverStatus(kind: .paused, text: "Paused in \(appName) · \(m.shortName) unloaded")
-                : PopoverStatus(kind: .idle, text: "Idle · \(m.shortName) unloaded")
-        case .failed(let msg): status = PopoverStatus(kind: .error, text: "Error: \(msg)")
+                ? PopoverStatus(kind: .paused, text: String(localized: "Paused in \(appName) · \(m.shortName) unloaded"))
+                : PopoverStatus(kind: .idle, text: String(localized: "Idle · \(m.shortName) unloaded"))
+        case .failed(let msg): status = PopoverStatus(kind: .error, text: String(localized: "Error: \(msg)"))
         case .stopped:
             if let d = downloadStatus {
                 status = PopoverStatus(kind: downloadFailed ? .error : .busy, text: d)
             } else {
-                status = PopoverStatus(kind: .idle, text: store.isInstalled(m) ? "Model not running" : "No model downloaded")
+                status = PopoverStatus(kind: .idle, text: store.isInstalled(m) ? String(localized: "Model not running") : String(localized: "No model downloaded"))
             }
         }
         let p = popover.model
@@ -1413,7 +1415,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         Log.write("model: apple")
         AppleIntelligence.prewarm(system: Prompt.system(for: settings.englishVariant))
         refreshStatus()
-        settingsWindow.model.showToast(.success, "Checks now use \(AppleModel.displayName), on this Mac")
+        settingsWindow.model.showToast(.success, String(localized: "Checks now use \(AppleModel.displayName), on this Mac"))
     }
 
     // MARK: Cloud (BYOK)
@@ -1427,7 +1429,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         server.stop()
         Log.write("model: cloud \(m.provider.rawValue) \(m.id)")
         refreshStatus()
-        settingsWindow.model.showToast(.success, "Checks now use \(m.name) via \(m.provider.name)")
+        settingsWindow.model.showToast(.success, String(localized: "Checks now use \(m.name) via \(m.provider.name)"))
     }
 
     private func saveKey(_ key: String, for provider: CloudProvider) -> String? {
@@ -1437,7 +1439,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         settingsWindow.model.cloudTest[provider] = nil
         Log.write("cloud: \(provider.rawValue) key saved")
         refreshStatus()
-        settingsWindow.model.showToast(.success, "\(provider.name) key saved in your Keychain")
+        settingsWindow.model.showToast(.success, String(localized: "\(provider.name) key saved in your Keychain"))
         return nil
     }
 
@@ -1455,9 +1457,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             } else {
                 selectModel(selectedModel)
             }
-            settingsWindow.model.showToast(.info, "Key removed. Checks are back on this Mac")
+            settingsWindow.model.showToast(.info, String(localized: "Key removed. Checks are back on this Mac"))
         } else {
-            settingsWindow.model.showToast(.info, "\(provider.name) key removed")
+            settingsWindow.model.showToast(.info, String(localized: "\(provider.name) key removed"))
         }
         refreshStatus()
     }
@@ -1466,7 +1468,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private func testCloud(_ provider: CloudProvider) {
         let model = settingsWindow.model
         guard let key = APIKeyStore.key(for: provider) else {
-            model.cloudTest[provider] = .failed("No key saved")
+            model.cloudTest[provider] = .failed(String(localized: "No key saved"))
             return
         }
         let m = settings.cloudModel(for: provider)
@@ -1480,10 +1482,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
                 let seconds = String(format: "%.1f s", Date().timeIntervalSince(started))
                 let text = reply.text.trimmingCharacters(in: .whitespacesAndNewlines)
                 if reply.truncated {
-                    model.cloudTest[provider] = .failed("The reply was cut off (\(seconds)). "
-                        + "The model may be thinking first; pick another model")
+                    model.cloudTest[provider] = .failed(String(localized: "The reply was cut off (\(seconds)). The model may be thinking first; pick another model"))
                 } else {
-                    model.cloudTest[provider] = .passed("Works · \(seconds) · “\(sample)” → “\(text.prefix(60))”")
+                    model.cloudTest[provider] = .passed(String(localized: "Works · \(seconds) · “\(sample)” → “\(text.prefix(60))”"))
                 }
                 Log.write("cloud: test \(provider.rawValue) \(m.id) ok in \(seconds)")
             } catch {
@@ -1533,13 +1534,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private func confirmLicense(_ m: ModelInfo, then: @escaping () -> Void) {
         guard !licenseAccepted(m) else { return then() }
         let alert = NSAlert()
-        alert.messageText = "Accept the \(m.license.name)?"
-        alert.informativeText = "\(m.shortName) comes under the \(m.license.name) and \(m.license.owner)'s "
-            + "Acceptable Use Policy. By downloading it you accept them. The model runs only on this Mac; "
-            + "Meboki sends nothing to \(m.license.owner)."
-        alert.addButton(withTitle: "Accept and Download")
-        alert.addButton(withTitle: "Cancel")
-        alert.addButton(withTitle: "Read License…")
+        alert.messageText = String(localized: "Accept the \(m.license.name)?")
+        alert.informativeText = String(localized: "\(m.shortName) comes under the \(m.license.name) and \(m.license.owner)'s Acceptable Use Policy. By downloading it you accept them. The model runs only on this Mac; Meboki sends nothing to \(m.license.owner).")
+        alert.addButton(withTitle: String(localized: "Accept and Download"))
+        alert.addButton(withTitle: String(localized: "Cancel"))
+        alert.addButton(withTitle: String(localized: "Read License…"))
         let done: (NSApplication.ModalResponse) -> Void = { [weak self] r in
             guard let self else { return }
             switch r {
@@ -1573,19 +1572,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
         let size = String(format: "%.2f GB", Double(freed) / 1e9)
         let alert = NSAlert()
-        alert.messageText = installed ? "Delete \(m.shortName)?" : "Discard the \(m.shortName) download?"
-        alert.informativeText = (freed > 0 ? "Frees \(size). " : "") + "You can download it again at any time."
-        alert.addButton(withTitle: installed ? "Delete" : "Discard")
-        alert.addButton(withTitle: "Cancel")
+        alert.messageText = installed ? String(localized: "Delete \(m.shortName)?") : String(localized: "Discard the \(m.shortName) download?")
+        alert.informativeText = (freed > 0 ? String(localized: "Frees \(size).") + " " : "") + String(localized: "You can download it again at any time.")
+        alert.addButton(withTitle: installed ? String(localized: "Delete") : String(localized: "Discard"))
+        alert.addButton(withTitle: String(localized: "Cancel"))
         alert.buttons.first?.hasDestructiveAction = true
         let done: (NSApplication.ModalResponse) -> Void = { [weak self] r in
             guard let self, r == .alertFirstButtonReturn else { return }
             do {
                 try self.store.delete(m)
-                self.settingsWindow.model.showToast(.success, installed ? "Deleted \(m.shortName) · \(size) freed"
-                                                                       : "Download discarded")
+                self.settingsWindow.model.showToast(.success, installed ? String(localized: "Deleted \(m.shortName) · \(size) freed")
+                                                                       : String(localized: "Download discarded"))
             } catch {
-                self.settingsWindow.model.showToast(.error, "Couldn't delete \(m.shortName): \(error.localizedDescription)")
+                self.settingsWindow.model.showToast(.error, String(localized: "Couldn't delete \(m.shortName): \(error.localizedDescription)"))
                 Log.write("model: delete \(m.file) failed: \(error.localizedDescription)")
             }
             self.refreshStatus()
@@ -1620,15 +1619,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         // Off in this app (Settings › Apps, §5.8, or popover › Pause in {App}): nothing is read.
         if let front = NSWorkspace.shared.frontmostApplication, front.processIdentifier != getpid(),
            settings.effectiveAppMode(front.bundleIdentifier) == .off {
-            let name = front.localizedName ?? "this app"
+            let name = front.localizedName ?? String(localized: "this app")
             if settings.isOffByDefault(front.bundleIdentifier),
                let category = AppRules.category(of: front.bundleIdentifier) {
                 // A password manager or remote desktop on the built-in list.
-                toast(.info, "Meboki is off in \(name).",
-                      detail: "\(category.pluralTitle) are skipped · turn it on in Settings › Apps", near: nil)
+                toast(.info, String(localized: "Meboki is off in \(name)."),
+                      detail: String(localized: "\(category.pluralTitle) are skipped · turn it on in Settings › Apps"), near: nil)
             } else {
-                toast(.info, "Meboki is paused in \(name).",
-                      detail: "Turn it back on in the menu-bar popover or Settings › Apps", near: nil)
+                toast(.info, String(localized: "Meboki is paused in \(name)."),
+                      detail: String(localized: "Turn it back on in the menu-bar popover or Settings › Apps"), near: nil)
             }
             return
         }
@@ -1643,7 +1642,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
                 if let front = NSWorkspace.shared.frontmostApplication, front.processIdentifier != getpid() {
                     pendingCheck = (front.processIdentifier, Date())
                 }
-                toast(.info, "Loading \(selectedModel.name)…", detail: "The check starts when it's ready",
+                toast(.info, String(localized: "Loading \(selectedModel.name)…"), detail: String(localized: "The check starts when it's ready"),
                       symbol: "hourglass", near: nil, duration: 20)
             } else {
                 showModelNotReady()
@@ -1673,14 +1672,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
         let scopeText = ns.substring(with: scope)
         guard scopeText.rangeOfCharacter(from: .letters) != nil else {
-            toast(.info, "Nothing to check in this field.", near: snap.frame)
+            toast(.info, String(localized: "Nothing to check in this field."), near: snap.frame)
             return
         }
 
         let id = checkID
         spaceChangedDuringCheck = false
         licence.recordCheck()  // a real check: counts a trial day
-        setChecking(true, status: "Checking…")
+        setChecking(true, status: String(localized: "Checking…"))
         let modelName = activeModelName
         let useIsland = settings.effectivePopupStyle == .island
         if useIsland { island.showChecking(model: modelName, field: snap.frame) }
@@ -1713,7 +1712,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
                     Task { @MainActor in
                         // Drop progress from older checks, or arriving after the result.
                         guard self.checkID == id, self.checkTask != nil else { return }
-                        self.setChecking(true, status: "Checking paragraph \(done + 1) of \(total)…")
+                        self.setChecking(true, status: String(localized: "Checking paragraph \(done + 1) of \(total)…"))
                     }
                 }
                 guard self.checkID == id, !Task.isCancelled else { return }
@@ -1724,8 +1723,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
                 if self.spaceChangedDuringCheck
                     || NSWorkspace.shared.frontmostApplication?.processIdentifier != snap.pid {
                     Log.write("check: the field isn't in front any more; result dropped")
-                    self.toast(.info, "The field you checked isn't in front any more.",
-                               detail: "Check it again with \(self.settings.hotkey.display)", near: nil)
+                    self.toast(.info, String(localized: "The field you checked isn't in front any more."),
+                               detail: String(localized: "Check it again with \(self.settings.hotkey.display)"), near: nil)
                     return
                 }
                 let usable = snap.surface.writableEdits(self.ignoredFixes.filter(result.edits, in: scopeText),
@@ -1736,28 +1735,28 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
                 }
                 if list.isEmpty, result.foreignChunks > 0, result.foreignChunks == result.totalChunks {
                     // Nothing in the text is English (`LanguageGate`): say so instead of "No mistakes found".
-                    self.toast(.info, "This text isn't in English.", detail: "Meboki checks English only",
+                    self.toast(.info, String(localized: "This text isn't in English."), detail: String(localized: "Meboki checks English only"),
                                near: snap.frame)
                     return
                 }
                 if list.isEmpty, result.totalChunks > 0, result.protectedChunks == result.totalChunks {
                     // Everything is code or links (`ProtectedTokens`): not "No mistakes found".
-                    self.toast(.info, "Only code here, nothing to check.", detail: "Select text to check it anyway",
+                    self.toast(.info, String(localized: "Only code here, nothing to check."), detail: String(localized: "Select text to check it anyway"),
                                near: snap.frame)
                     return
                 }
                 if list.isEmpty {
                     var notes: [String] = []
                     if result.rejectedChunks > 0 {
-                        notes.append("\(Self.paragraphs(result.rejectedChunks)) skipped: the model's answer looked unreliable")
+                        notes.append(String(localized: "\(Self.paragraphs(result.rejectedChunks)) skipped: the model's answer looked unreliable"))
                     }
                     if result.skippedChunks > 0 {
-                        notes.append("\(Self.paragraphs(result.skippedChunks, adjective: "very long ")) skipped")
+                        notes.append(String(localized: "\(Self.paragraphs(result.skippedChunks, veryLong: true)) skipped"))
                     }
                     if result.foreignChunks > 0 {
-                        notes.append("\(Self.paragraphs(result.foreignChunks)) not in English skipped")
+                        notes.append(String(localized: "\(Self.paragraphs(result.foreignChunks)) not in English skipped"))
                     }
-                    self.toast(.success, "No mistakes found.", detail: notes.isEmpty ? nil : notes.joined(separator: " · "),
+                    self.toast(.success, String(localized: "No mistakes found."), detail: notes.isEmpty ? nil : notes.joined(separator: " · "),
                                near: snap.frame)
                     return
                 }
@@ -1771,8 +1770,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
                 // Cancelled checks (CancellationError, or URLError.cancelled from URLSession) stay silent.
                 guard self.checkID == id, !Task.isCancelled, (error as? URLError)?.code != .cancelled else { return }
                 self.checkTask = nil
-                self.toast(.error, "Check failed: \(error.localizedDescription)",
-                           detail: "Details: menu › Show Meboki Log", near: snap.frame)
+                self.toast(.error, String(localized: "Check failed: \(error.localizedDescription)"),
+                           detail: String(localized: "Details: menu › Show Meboki Log"), near: snap.frame)
             }
         }
     }
@@ -1790,8 +1789,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
 
     /// "1 paragraph", "3 very long paragraphs".
-    private static func paragraphs(_ n: Int, adjective: String = "") -> String {
-        "\(n) \(adjective)paragraph\(n == 1 ? "" : "s")"
+    private static func paragraphs(_ n: Int, veryLong: Bool = false) -> String {
+        if veryLong {
+            return n == 1 ? String(localized: "\(n) very long paragraph") : String(localized: "\(n) very long paragraphs")
+        }
+        return n == 1 ? String(localized: "\(n) paragraph") : String(localized: "\(n) paragraphs")
     }
 
     /// Stops a running check and ends the review without a toast. Applied fixes stay in the field.
@@ -2475,7 +2477,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             case .skipped: return .skipped
             }
         }
-        let place = s.cloudProvider?.name ?? "On this Mac"
+        let place = s.cloudProvider?.name ?? String(localized: "On this Mac")
         let footer = "\(place) · \(s.modelName) · " + String(format: "%.1f s", s.checkDuration)
         let state = CardState(category: fix.category, swap: swap, reason: fix.reason, dots: dots,
                               position: pos.n, pending: pos.total, footer: footer, cloud: s.cloudProvider != nil,
@@ -2913,14 +2915,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         guard let s = session else { return }
         popup.hide()
         let a = s.list.appliedCount, k = s.list.skippedCount
-        var title = a == 1 ? "1 fix applied" : "\(a) fixes applied"
-        if k > 0 { title += " · \(k) kept" }
+        var title = a == 1 ? String(localized: "1 fix applied") : String(localized: "\(a) fixes applied")
+        if k > 0 { title += " " + String(localized: "· \(k) kept") }
         let frame = s.snapshot.frame
         endSession(placeCaret: placeCaret)
         if s.island {
-            island.showDone(title: title, detail: a > 0 ? "⌘Z undoes" : nil, field: frame)
+            island.showDone(title: title, detail: a > 0 ? String(localized: "⌘Z undoes") : nil, field: frame)
         } else {
-            toast(a > 0 ? .success : .info, title, detail: a > 0 ? "⌘Z undoes in the app" : nil, near: frame, duration: 2.8)
+            toast(a > 0 ? .success : .info, title, detail: a > 0 ? String(localized: "⌘Z undoes in the app") : nil, near: frame, duration: 2.8)
         }
     }
 
@@ -3033,13 +3035,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             }
             let a = s.list.appliedCount
             let title = a == 0
-                ? "This app didn't accept the change, so nothing was replaced."
-                : "Applied \(a) of \(a + s.list.pendingCount) fixes, then this app didn't accept the next one."
+                ? String(localized: "This app didn't accept the change, so nothing was replaced.")
+                : String(localized: "Applied \(a) of \(a + s.list.pendingCount) fixes, then this app didn't accept the next one.")
             let frame = s.snapshot.frame
             session = s
             popup.hide()
             endSession(placeCaret: false)
-            toast(.error, title, detail: "Details: menu › Show Meboki Log", near: frame)
+            toast(.error, title, detail: String(localized: "Details: menu › Show Meboki Log"), near: frame)
             return false
         }
         return true
@@ -3283,9 +3285,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         // observer down.
         stopAutoCheck()
         DispatchQueue.main.async { [weak self] in self?.appModesChanged() }
-        toast(.info, "\(name) looks like a code editor.",
-              detail: "Meboki won't check as you type there; select text and press \(settings.hotkey.display) to check it",
-              actionTitle: "Change", action: { [weak self] in self?.showSettings(pane: .apps) },
+        toast(.info, String(localized: "\(name) looks like a code editor."),
+              detail: String(localized: "Meboki won't check as you type there; select text and press \(settings.hotkey.display) to check it"),
+              actionTitle: String(localized: "Change"), action: { [weak self] in self?.showSettings(pane: .apps) },
               near: nil, duration: 8)
         return true
     }
@@ -3397,16 +3399,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private func showAccessibilityToast(near frame: CGRect?) {
         watchTrust()
         // Longer than 4 s: the user needs time to reach the button.
-        toast(.warning, "Meboki needs Accessibility access to read this field.",
-              actionTitle: "Open System Settings", action: { [weak self] in self?.grantPermission() },
+        toast(.warning, String(localized: "Meboki needs Accessibility access to read this field."),
+              actionTitle: String(localized: "Open System Settings"), action: { [weak self] in self?.grantPermission() },
               near: frame, duration: 8)
     }
 
     private func showModelNotReady() {
         if usingCloud {
             let m = settings.cloudModel
-            toast(.info, "Add your \(m.provider.name) API key first.", detail: "Settings › Models › Cloud",
-                  actionTitle: "Open Models", action: { [weak self] in self?.showSettings(pane: .models) },
+            toast(.info, String(localized: "Add your \(m.provider.name) API key first."), detail: String(localized: "Settings › Models › Cloud"),
+                  actionTitle: String(localized: "Open Models"), action: { [weak self] in self?.showSettings(pane: .models) },
                   near: nil, duration: 6)
             return
         }
@@ -3415,12 +3417,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             let a = appleModel
             let detail: String
             switch a {
-            case .notEnabled: detail = "Turn it on in System Settings, or choose another model in Settings › Models"
-            case .modelNotReady: detail = "macOS is preparing the model. Try again later, or choose another model"
-            default: detail = "Choose another model in Settings › Models"
+            case .notEnabled: detail = String(localized: "Turn it on in System Settings, or choose another model in Settings › Models")
+            case .modelNotReady: detail = String(localized: "macOS is preparing the model. Try again later, or choose another model")
+            default: detail = String(localized: "Choose another model in Settings › Models")
             }
             toast(.info, AppleIntelligence.notReadyTitle(a), detail: detail,
-                  actionTitle: a == .notEnabled ? "Open System Settings" : "Open Models",
+                  actionTitle: a == .notEnabled ? String(localized: "Open System Settings") : String(localized: "Open Models"),
                   action: { [weak self] in
                       if a == .notEnabled { AppleIntelligence.openSettings() } else { self?.showSettings(pane: .models) }
                   },
@@ -3432,17 +3434,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         case .ready:
             return
         case .starting, .unloaded:
-            toast(.info, "The model is still loading. Try again in a moment.", detail: "Loading \(name)…", near: nil)
+            toast(.info, String(localized: "The model is still loading. Try again in a moment."), detail: String(localized: "Loading \(name)…"), near: nil)
         case .failed(let msg):
-            toast(.error, "The model didn't start: \(msg)", detail: "Details: menu › Show Server Log", near: nil)
+            toast(.error, String(localized: "The model didn't start: \(msg)"), detail: String(localized: "Details: menu › Show Server Log"), near: nil)
         case .stopped:
             if let d = downloadStatus {
-                toast(.info, "The model isn't ready yet. Try again when it's done.", detail: d, near: nil)
+                toast(.info, String(localized: "The model isn't ready yet. Try again when it's done."), detail: d, near: nil)
             } else {
                 let installed = store.isInstalled(selectedModel)
-                toast(.info, installed ? "The model isn't running." : "No model downloaded yet.",
-                      detail: installed ? "Choose a model in Settings › Models" : "Download one in Settings › Models",
-                      actionTitle: "Open Models", action: { [weak self] in self?.showSettings(pane: .models) },
+                toast(.info, installed ? String(localized: "The model isn't running.") : String(localized: "No model downloaded yet."),
+                      detail: installed ? String(localized: "Choose a model in Settings › Models") : String(localized: "Download one in Settings › Models"),
+                      actionTitle: String(localized: "Open Models"), action: { [weak self] in self?.showSettings(pane: .models) },
                       near: nil, duration: 8)
             }
         }
@@ -3453,26 +3455,26 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         case .notTrusted:
             showAccessibilityToast(near: nil)
         case .secureField:
-            toast(.warning, "Meboki doesn't read password fields.", near: nil)
+            toast(.warning, String(localized: "Meboki doesn't read password fields."), near: nil)
         case .secureInput:
-            toast(.warning, "Meboki doesn't read password fields.", detail: "Secure input is on", near: nil)
+            toast(.warning, String(localized: "Meboki doesn't read password fields."), detail: String(localized: "Secure input is on"), near: nil)
         case .noFocusedField:
-            toast(.info, "No text field is focused.", detail: "Click into a text field and try again", near: nil)
+            toast(.info, String(localized: "No text field is focused."), detail: String(localized: "Click into a text field and try again"), near: nil)
         case .noText:
-            toast(.info, "This field doesn't share its text with macOS.", detail: "Meboki can't check it here",
+            toast(.info, String(localized: "This field doesn't share its text with macOS."), detail: String(localized: "Meboki can't check it here"),
                   near: nil)
         case .brailleSupportOff:
-            toast(.info, "Turn on braille support in Google Docs.",
-                  detail: "Tools → Accessibility: screen reader and braille support. Docs then shares its text",
+            toast(.info, String(localized: "Turn on braille support in Google Docs."),
+                  detail: String(localized: "Tools → Accessibility: screen reader and braille support. Docs then shares its text"),
                   near: nil, duration: 8)
         case .editorHidesText:
-            toast(.info, "Turn on screen reader support in \(appName ?? "this editor").",
-                  detail: "Settings: editor.accessibilitySupport → on. The editor then shares its text",
+            toast(.info, String(localized: "Turn on screen reader support in \(appName ?? String(localized: "this editor"))."),
+                  detail: String(localized: "Settings: editor.accessibilitySupport → on. The editor then shares its text"),
                   near: nil, duration: 8)
         case .appHidesText:
             // Sublime Text, Zed, canvas apps: they draw their own text, so there's nothing to read.
-            toast(.info, "\(appName ?? "This app") doesn't share its text with macOS.",
-                  detail: "Meboki can't check it here", near: nil, duration: 6)
+            toast(.info, String(localized: "\(appName ?? String(localized: "This app")) doesn't share its text with macOS."),
+                  detail: String(localized: "Meboki can't check it here"), near: nil, duration: 6)
         default:
             toast(.error, error.localizedDescription, near: nil)
         }

@@ -7,12 +7,12 @@ public enum Feature: String, CaseIterable, Sendable {
     /// Line for the "What a licence adds" list.
     public var title: String {
         switch self {
-        case .automaticCheck: "Underlines as you type"
-        case .popupStyles: "Bubble and island popups"
-        case .checkLevel: "Check level"
-        case .checkFor: "Check for"
-        case .casualMode: "Casual mode"
-        case .appModes: "Per-app On and Casual"
+        case .automaticCheck: String(localized: "Underlines as you type")
+        case .popupStyles: String(localized: "Bubble and island popups")
+        case .checkLevel: String(localized: "Check level")
+        case .checkFor: String(localized: "Check for")
+        case .casualMode: String(localized: "Casual mode")
+        case .appModes: String(localized: "Per-app On and Casual")
         }
     }
 }

@@ -11,10 +11,10 @@ public enum AppMode: String, CaseIterable, Sendable {
 
     public var title: String {
         switch self {
-        case .on: "On"
-        case .casual: "Casual"
-        case .manual: "Manual"
-        case .off: "Off"
+        case .on: String(localized: "On")
+        case .casual: String(localized: "Casual")
+        case .manual: String(localized: "Manual")
+        case .off: String(localized: "Off")
         }
     }
 
@@ -34,17 +34,17 @@ public enum AppCategory: String, CaseIterable, Sendable {
 
     public var title: String {
         switch self {
-        case .code: "Terminal or code editor"
-        case .passwords: "Password manager"
-        case .remote: "Remote desktop or virtual machine"
+        case .code: String(localized: "Terminal or code editor")
+        case .passwords: String(localized: "Password manager")
+        case .remote: String(localized: "Remote desktop or virtual machine")
         }
     }
 
     public var pluralTitle: String {
         switch self {
-        case .code: "Terminals and code editors"
-        case .passwords: "Password managers"
-        case .remote: "Remote desktops and virtual machines"
+        case .code: String(localized: "Terminals and code editors")
+        case .passwords: String(localized: "Password managers")
+        case .remote: String(localized: "Remote desktops and virtual machines")
         }
     }
 

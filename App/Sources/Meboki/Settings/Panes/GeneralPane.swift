@@ -29,11 +29,11 @@ struct GeneralPane: View {
                         get: { model.launchAtLogin },
                         set: { on in
                             if let error = model.actions.setLaunchAtLogin(on) { model.showToast(.error, error) }
-                        }), label: "Launch at login")
+                        }), label: String(localized: "Launch at login"))
                 }
                 SettingsDivider()
                 SettingsRow("Show in menu bar") {
-                    SettingsSwitch(isOn: $settings.showInMenuBar, label: "Show in menu bar")
+                    SettingsSwitch(isOn: $settings.showInMenuBar, label: String(localized: "Show in menu bar"))
                         .help("When it's off, open Meboki again from Finder or Launchpad to get back to Settings.")
                 }
                 SettingsDivider()
@@ -41,7 +41,7 @@ struct GeneralPane: View {
                 // own (FocusTracker) is the next step.
                 SettingsRow("Underline mistakes as I type",
                             subtitle: "Checks the text area you type in when you pause, no shortcut needed, and keeps the underlines up to date. Models on this Mac only, not cloud") {
-                    SettingsSwitch(isOn: $settings.underlineAsYouType, label: "Underline mistakes as I type")
+                    SettingsSwitch(isOn: $settings.underlineAsYouType, label: String(localized: "Underline mistakes as I type"))
                         .licenceLocked(.automaticCheck)
                 }
             }
@@ -60,7 +60,7 @@ struct GeneralPane: View {
                             .opacity(updates.automaticChecks ? 1 : 0.5)
                     }
                     SettingsDivider()
-                    SettingsRow(updates.available.map(UpdateText.available) ?? "Version \(UpdateController.currentVersion)",
+                    SettingsRow(updates.available.map(UpdateText.available) ?? String(localized: "Version \(UpdateController.currentVersion)"),
                                 subtitle: UpdateText.lastChecked(updates.lastCheck)) {
                         Button(updates.available == nil ? "Check Now" : "Install…") { model.actions.showUpdate() }
                             .buttonStyle(.ds(updates.available == nil ? .secondary : .primary, small: true))
@@ -164,17 +164,17 @@ private struct PickerCard: View {
 
     private var name: String {
         switch style {
-        case .card: "Glass card"
-        case .bubble: "Anchored bubble"
-        case .island: "Island HUD"
+        case .card: String(localized: "Glass card")
+        case .bubble: String(localized: "Anchored bubble")
+        case .island: String(localized: "Island HUD")
         }
     }
 
     private var detail: String {
         switch style {
-        case .card: "Opens when you click an underline"
-        case .bubble: "Small card pointing at the word you click"
-        case .island: "Appears under the menu bar after each check"
+        case .card: String(localized: "Opens when you click an underline")
+        case .bubble: String(localized: "Small card pointing at the word you click")
+        case .island: String(localized: "Appears under the menu bar after each check")
         }
     }
 }

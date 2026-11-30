@@ -62,6 +62,6 @@ enum APIKeyStore {
     }
 
     private static func message(_ status: OSStatus) -> String {
-        "Keychain: " + ((SecCopyErrorMessageString(status, nil) as String?) ?? "error \(status)")
+        String(localized: "Keychain: ") + ((SecCopyErrorMessageString(status, nil) as String?) ?? String(localized: "error \(Int(status))"))
     }
 }

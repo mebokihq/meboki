@@ -84,12 +84,12 @@ public struct ResponsesClient: Corrector {
             ?? String(decoding: body.prefix(200), as: UTF8.self)
         let head: String
         switch status {
-        case 401: head = "\(provider.name) rejected the API key"
-        case 402: head = "\(provider.name): not enough credits"
-        case 403: head = "\(provider.name) refused the request"
-        case 404: head = "\(provider.name) can't serve this model"
-        case 429: head = "\(provider.name) rate limit or quota reached"
-        default: head = "\(provider.name) returned HTTP \(status)"
+        case 401: head = String(localized: "\(provider.name) rejected the API key")
+        case 402: head = String(localized: "\(provider.name): not enough credits")
+        case 403: head = String(localized: "\(provider.name) refused the request")
+        case 404: head = String(localized: "\(provider.name) can't serve this model")
+        case 429: head = String(localized: "\(provider.name) rate limit or quota reached")
+        default: head = String(localized: "\(provider.name) returned HTTP \(status)")
         }
         let trimmed = detail.trimmingCharacters(in: .whitespacesAndNewlines)
         let message = trimmed.isEmpty ? head : "\(head): \(trimmed.prefix(200))"
@@ -137,15 +137,15 @@ public struct ResponsesStream: Sendable {
         case "response.failed":
             let response = event["response"] as? [String: Any]
             let message = (response?["error"] as? [String: Any])?["message"] as? String
-            throw LLMClient.Failure(message: "The model failed: \(message ?? "no reason given")")
+            throw LLMClient.Failure(message: String(localized: "The model failed: \(message ?? String(localized: "no reason given"))"))
         case "error":
             let message = event["message"] as? String
                 ?? (event["error"] as? [String: Any])?["message"] as? String
-            throw LLMClient.Failure(message: "The model failed: \(message ?? "no reason given")")
+            throw LLMClient.Failure(message: String(localized: "The model failed: \(message ?? String(localized: "no reason given"))"))
         case nil:
             // OpenRouter reports mid-stream errors as `{"error": {...}}` without a type.
             if let error = event["error"] as? [String: Any] {
-                throw LLMClient.Failure(message: "The model failed: \(error["message"] as? String ?? "no reason given")")
+                throw LLMClient.Failure(message: String(localized: "The model failed: \(error["message"] as? String ?? String(localized: "no reason given"))"))
             }
         default:
             break

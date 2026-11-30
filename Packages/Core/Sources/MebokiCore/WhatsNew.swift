@@ -149,9 +149,9 @@ public enum WhatsNew {
     /// "Updated from 1.0.5 · 24 Nov 2026", "Updated from 1.0.4 · 2 versions", "Released 24 Nov 2026".
     public static func subtitle(from previous: String?, releases: [WhatsNewRelease]) -> String {
         guard let newest = releases.first else { return "" }
-        guard let previous else { return "Released \(newest.displayDate)" }
-        if releases.count > 1 { return "Updated from \(previous) · \(releases.count) versions" }
-        return "Updated from \(previous) · \(newest.displayDate)"
+        guard let previous else { return String(localized: "Released \(newest.displayDate)") }
+        if releases.count > 1 { return String(localized: "Updated from \(previous) · \(releases.count) versions") }
+        return String(localized: "Updated from \(previous) · \(newest.displayDate)")
     }
 
     static func isVersion(_ v: String) -> Bool {

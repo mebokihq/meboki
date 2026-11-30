@@ -17,7 +17,8 @@ struct Shortcut: Codable, Equatable {
         if modifiers & UInt32(optionKey) != 0 { g.append("⌥") }
         if modifiers & UInt32(shiftKey) != 0 { g.append("⇧") }
         if modifiers & UInt32(cmdKey) != 0 { g.append("⌘") }
-        g.append(key)
+        // "Space" is stored as recorded; only its label is localized.
+        g.append(key == "Space" ? String(localized: "Space") : key)
         return g
     }
 

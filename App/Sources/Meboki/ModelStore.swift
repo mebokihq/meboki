@@ -32,7 +32,7 @@ struct ModelRatings: Equatable {
     let memory: Int
 
     /// "Light", "Medium", "Heavy".
-    var memoryWord: String { memory <= 2 ? "Light" : memory == 3 ? "Medium" : "Heavy" }
+    var memoryWord: String { memory <= 2 ? String(localized: "Light") : memory == 3 ? String(localized: "Medium") : String(localized: "Heavy") }
 }
 
 /// A model file's license (PLAN.md §3 Notes): shown with a link in Settings › Models. A license that needs
@@ -65,7 +65,7 @@ enum Catalog {
         sha256: "a555b900214b477d8880e7832e0b8925e139b0159640036b09fe472b6f2097f2",
         bytes: 4_590_807_392, recommendedMinRAMGB: 16,
         shortName: "Gemma 4 E4B", peakMemoryGB: 4.75, paragraphSeconds: 1.4, errorsFixed: 45,
-        tagline: "Most accurate",
+        tagline: String(localized: "Most accurate"),
         ratings: ModelRatings(accuracy: 5, speed: 3, memory: 4))
 
     static let gemma4E2B = ModelInfo(
@@ -74,7 +74,7 @@ enum Catalog {
         sha256: "8e30dff3ac4c8434c49a7036fa15564bdbb6044e42bf04550bf1a096ad7e6a52",
         bytes: 2_841_481_184, recommendedMinRAMGB: 8,
         shortName: "Gemma 4 E2B", peakMemoryGB: 3.6, paragraphSeconds: 0.8, errorsFixed: 43,
-        tagline: "Faster",
+        tagline: String(localized: "Faster"),
         ratings: ModelRatings(accuracy: 4, speed: 5, memory: 3))
 
     static let qwen35_4B = ModelInfo(
@@ -83,7 +83,7 @@ enum Catalog {
         sha256: "00fe7986ff5f6b463e62455821146049db6f9313603938a70800d1fb69ef11a4",
         bytes: 2_740_937_888, recommendedMinRAMGB: 8,
         shortName: "Qwen3.5 4B", peakMemoryGB: 3.5, paragraphSeconds: 1.1, errorsFixed: 38,
-        tagline: "Fewest wrong changes",
+        tagline: String(localized: "Fewest wrong changes"),
         ratings: ModelRatings(accuracy: 3, speed: 4, memory: 2))
 
     static let llama31_8B = ModelInfo(
@@ -92,7 +92,7 @@ enum Catalog {
         url: URL(string: "https://huggingface.co/bartowski/Meta-Llama-3.1-8B-Instruct-GGUF/resolve/bf5b95e96dac0462e2a09145ec66cae9a3f12067/Meta-Llama-3.1-8B-Instruct-Q4_K_M.gguf")!,
         sha256: "7b064f5842bf9532c91456deda288a1b672397a54fa729aa665952863033557c",
         bytes: 4_920_739_232, recommendedMinRAMGB: 16,
-        shortName: "Llama 3.1 8B", peakMemoryGB: 5.5, paragraphSeconds: 1.55, errorsFixed: 41, tagline: "Meta's Llama",
+        shortName: "Llama 3.1 8B", peakMemoryGB: 5.5, paragraphSeconds: 1.55, errorsFixed: 41, tagline: String(localized: "Meta's Llama"),
         ratings: ModelRatings(accuracy: 3, speed: 3, memory: 5), license: .llama31)
 
     static let all = [gemma4E4B, gemma4E2B, qwen35_4B, llama31_8B]
@@ -220,7 +220,7 @@ final class ModelStore: NSObject, ObservableObject, URLSessionDownloadDelegate {
         // The rest of the file, plus some room, must fit on the disk (onboarding and Settings › Models).
         let needed = m.bytes - (data.map(Self.bytesReceived(in:)) ?? 0) + Self.spaceMargin
         if let free = Self.freeSpace, free < needed {
-            let message = String(format: "Not enough disk space: needs %.1f GB, %.1f GB free.",
+            let message = String(format: String(localized: "Not enough disk space: needs %.1f GB, %.1f GB free."),
                                  Double(needed) / 1e9, Double(free) / 1e9)
             downloads[m.id] = .failed(message)
             Log.write("download: \(m.file) not started: \(message)")
@@ -243,7 +243,7 @@ final class ModelStore: NSObject, ObservableObject, URLSessionDownloadDelegate {
     func delete(_ m: ModelInfo) throws {
         switch downloads[m.id] {
         case .downloading, .verifying:
-            throw Failure(message: "\(m.shortName) is still downloading.")
+            throw Failure(message: String(localized: "\(m.shortName) is still downloading."))
         default:
             break
         }
@@ -311,7 +311,7 @@ final class ModelStore: NSObject, ObservableObject, URLSessionDownloadDelegate {
                   let m = Catalog.byID(id) else { return }
             tasks[id] = nil
             if let http = downloadTask.response as? HTTPURLResponse, http.statusCode != 200, http.statusCode != 206 {
-                fail(m, Failure(message: "Download failed with HTTP \(http.statusCode)."))
+                fail(m, Failure(message: String(localized: "Download failed with HTTP \(http.statusCode).")))
                 return
             }
             // The temp file is deleted when this method returns: move it synchronously (same volume, fast).
@@ -331,7 +331,7 @@ final class ModelStore: NSObject, ObservableObject, URLSessionDownloadDelegate {
                     let sum = try Self.sha256(of: partial)
                     guard sum == m.sha256 else {
                         try? FileManager.default.removeItem(at: partial)
-                        throw Failure(message: "Checksum mismatch for \(m.file). The download was deleted; try again.")
+                        throw Failure(message: String(localized: "Checksum mismatch for \(m.file). The download was deleted; try again."))
                     }
                     try? FileManager.default.removeItem(at: dest)
                     try FileManager.default.moveItem(at: partial, to: dest)

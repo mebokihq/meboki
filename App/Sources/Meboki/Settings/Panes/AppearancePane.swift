@@ -1,23 +1,49 @@
 import MebokiCore
 import SwiftUI
 
-/// Settings › Appearance: the color tone picker (`ColorTone`) and a live preview of the anchored bubble.
-/// Picking a tone applies it at once to the whole app (`AppSettings.colorTone` sets `DS.tone`); the category
-/// chips switch the fix shown in the preview.
+/// Settings › Appearance: the interface language (`InterfaceLanguage`, applies after a restart), the color tone
+/// picker (`ColorTone`) and a live preview of the anchored bubble. Picking a tone applies it at once to the whole
+/// app (`AppSettings.colorTone` sets `DS.tone`); the category chips switch the fix shown in the preview.
 struct AppearancePane: View {
     @ObservedObject var settings: AppSettings
     @State private var category: FixCategory = .spelling
+    @State private var language = InterfaceLanguage.chosen
+
+    /// The picked language differs from the one on screen until Meboki restarts.
+    private var needsRestart: Bool { InterfaceLanguage.wouldShow(language) != InterfaceLanguage.shown }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            SettingsGroupHeader("Popups and underlines", first: true)
+            SettingsGroupHeader("Language", first: true)
             SettingsGroup {
-                RangeRow(title: "Opacity", low: "Transparent", high: "Solid",
-                         accessibility: "Popup opacity", value: $settings.popupOpacity,
+                SettingsRow("Interface language", subtitle: "The checked text stays English.") {
+                    // A menu, not a segmented control: it stays narrow in every language and takes more later.
+                    Picker("Interface language", selection: Binding(get: { language }, set: { new in
+                        language = new
+                        InterfaceLanguage.choose(new)
+                    })) {
+                        ForEach(InterfaceLanguage.allCases) { Text(verbatim: $0.title).tag($0) }
+                    }
+                    .labelsHidden()
+                    .pickerStyle(.menu)
+                    .fixedSize()
+                }
+            }
+            if needsRestart {
+                SettingsFootnote(symbol: "arrow.clockwise", text: String(localized: "Meboki restarts to show the new language.")) {
+                    Button("Restart Meboki") { InterfaceLanguage.restart() }
+                        .buttonStyle(.ds(.primary, small: true))
+                }
+            }
+
+            SettingsGroupHeader("Popups and underlines")
+            SettingsGroup {
+                RangeRow(title: String(localized: "Opacity"), low: String(localized: "Transparent"), high: String(localized: "Solid"),
+                         accessibility: String(localized: "Popup opacity"), value: $settings.popupOpacity,
                          standard: DS.popupOpacityDefault)
                 SettingsDivider()
-                RangeRow(title: "Wave", low: "Flat", high: "Curvy",
-                         accessibility: "Underline wave", value: $settings.underlineCurve,
+                RangeRow(title: String(localized: "Wave"), low: String(localized: "Flat"), high: String(localized: "Curvy"),
+                         accessibility: String(localized: "Underline wave"), value: $settings.underlineCurve,
                          standard: DS.underlineCurveDefault) {
                     WaveLine(curve: settings.underlineCurve)
                         .stroke(FixCategory.spelling.color, style: StrokeStyle(lineWidth: 1.5, lineCap: .round))
@@ -63,7 +89,11 @@ private struct RangeRow<Sample: View>: View {
     private var isDefault: Bool { abs(value - standard) < 0.001 }
 
     var body: some View {
-        SettingsRow(title, subtitle: isDefault ? "Default" : "Custom") {
+        SettingsRow {
+            // Fixed: the sliders shrink before the title and its one-word subtitle wrap.
+            SettingsLabel(title: title, subtitle: isDefault ? String(localized: "Default") : String(localized: "Custom"))
+                .fixedSize()
+        } control: {
             HStack(spacing: 10) {
                 sample
                 Text(low).font(DS.Font.caption).foregroundStyle(DS.textSecondary)
@@ -71,15 +101,17 @@ private struct RangeRow<Sample: View>: View {
                 // No `step:`: it draws a tick mark per step. Snap to whole percents instead.
                 Slider(value: Binding(get: { value }, set: { value = ($0 * 100).rounded() / 100 }), in: 0...1)
                     .tint(DS.brand)
-                    .frame(minWidth: 110, maxWidth: 170)
+                    .frame(minWidth: 80, maxWidth: 170)
                     .accessibilityLabel(accessibility)
                     .accessibilityValue("\(Int((value * 100).rounded())) percent")
+                // 52: room for the longer German "Deckend".
                 Text(high).font(DS.Font.caption).foregroundStyle(DS.textSecondary)
-                    .frame(width: 36, alignment: .leading)
+                    .frame(width: 52, alignment: .leading)
                 Text("\(Int((value * 100).rounded()))%")
                     .font(.system(size: 12, weight: .medium).monospacedDigit())
                     .foregroundStyle(DS.text)
-                    .frame(width: 36, alignment: .trailing)
+                    .lineLimit(1)
+                    .frame(width: 44, alignment: .trailing)
                 Button("Reset") { value = standard }
                     .buttonStyle(.ds(.secondary, small: true))
                     .fixedSize()
@@ -104,11 +136,11 @@ private struct SampleFix {
 
     static func of(_ c: FixCategory) -> SampleFix {
         switch c {
-        case .spelling: SampleFix(old: "recieve", new: "receive", reason: "“i” before “e” here.")
-        case .grammar: SampleFix(old: "was", new: "were", reason: "A plural subject takes “were”.")
-        case .clarity: SampleFix(old: "in order to", new: "to", reason: "Shorter, same meaning.")
-        case .punctuation: SampleFix(old: "However", new: "However,", reason: "A comma after an opening word.")
-        case .rewrite: SampleFix(old: "a lot of", new: "many", reason: "Plainer for countable nouns.")
+        case .spelling: SampleFix(old: "recieve", new: "receive", reason: String(localized: "“i” before “e” here."))
+        case .grammar: SampleFix(old: "was", new: "were", reason: String(localized: "A plural subject takes “were”."))
+        case .clarity: SampleFix(old: "in order to", new: "to", reason: String(localized: "Shorter, same meaning."))
+        case .punctuation: SampleFix(old: "However", new: "However,", reason: String(localized: "A comma after an opening word."))
+        case .rewrite: SampleFix(old: "a lot of", new: "many", reason: String(localized: "Plainer for countable nouns."))
         }
     }
 }
@@ -197,6 +229,18 @@ private struct CategoryChips: View {
                 .tracking(0.6)
                 .foregroundStyle(DS.textSecondary)
                 .fixedSize()
+            // Scrolls when longer category names (German) don't fit, instead of widening the pane.
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 0) {
+                    chips
+                    Spacer(minLength: 0)
+                }
+            }
+            .fixedSize(horizontal: false, vertical: true)
+        }
+    }
+
+    private var chips: some View {
             HStack(spacing: 2) {
                 ForEach(FixCategory.allCases, id: \.self) { c in
                     let on = c == selection
@@ -223,8 +267,6 @@ private struct CategoryChips: View {
             }
             .padding(3)
             .background(Capsule().fill(DS.control))
-            Spacer(minLength: 0)
-        }
     }
 }
 
@@ -260,7 +302,8 @@ private struct TonePreview: View {
                         .font(.system(size: 12.5, weight: .semibold))
                         .foregroundStyle(DS.onAccent)
                         .lineLimit(1)
-                        .fixedSize()
+                        // Shrinks rather than widening the pane when the names are longer (German).
+                        .minimumScaleFactor(0.7)
                         .padding(.vertical, 6)
                         .padding(.horizontal, 10)
                         .background(RoundedRectangle(cornerRadius: 9, style: .continuous).fill(c.color))

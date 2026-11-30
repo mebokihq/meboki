@@ -42,9 +42,9 @@ struct PopupPreview: View {
 
     private var description: String {
         switch style {
-        case .card: "Click an underlined word: a glass card opens under it. Return applies all fixes."
-        case .bubble: "Click an underlined word: a small bubble points at it. Return applies all fixes."
-        case .island: "After a check, a dark island under the menu bar shows each fix. Return applies all fixes."
+        case .card: String(localized: "Click an underlined word: a glass card opens under it. Return applies all fixes.")
+        case .bubble: String(localized: "Click an underlined word: a small bubble points at it. Return applies all fixes.")
+        case .island: String(localized: "After a check, a dark island under the menu bar shows each fix. Return applies all fixes.")
         }
     }
 
@@ -104,10 +104,10 @@ private struct PreviewFix {
 
     static let all = [
         PreviewFix(id: 0, old: "Their", new: "They're", category: .grammar,
-                   reason: "“Their” shows possession. Here you mean “they are”."),
+                   reason: String(localized: "“Their” shows possession. Here you mean “they are”.")),
         PreviewFix(id: 1, old: "tomorow", new: "tomorrow", category: .spelling,
-                   reason: "“Tomorrow” is spelled with two r’s."),
-        PreviewFix(id: 2, old: "we was", new: "we were", category: .grammar, reason: "Use “were” with “we”."),
+                   reason: String(localized: "“Tomorrow” is spelled with two r’s.")),
+        PreviewFix(id: 2, old: "we was", new: "we were", category: .grammar, reason: String(localized: "Use “were” with “we”.")),
     ]
 }
 
@@ -136,7 +136,7 @@ private struct PreviewScene: View {
             editor
                 .offset(x: 56, y: 58)
             if phase == .applied, style != .island {
-                ToastView(kind: .success, title: "3 fixes applied", detail: "⌘Z undoes")
+                ToastView(kind: .success, title: String(localized: "3 fixes applied"), detail: String(localized: "⌘Z undoes"))
                     .frame(width: 560)
                     .offset(x: 56, y: 330)
                     .transition(.opacity.combined(with: .offset(y: 8)))
@@ -240,7 +240,7 @@ private struct PreviewScene: View {
                               reason: reasons ? fix.reason : nil,
                               dots: style == .card ? [.pending, .current, .pending] : [],
                               position: 2, pending: 3,
-                              footer: style == .card ? "On this Mac · Gemma 4 E4B · 1.4 s" : "")
+                              footer: style == .card ? String(localized: "On this Mac · Gemma 4 E4B · 1.4 s") : "")
         switch style {
         case .card:
             GlassCard(state: state)
@@ -267,7 +267,7 @@ private struct PreviewScene: View {
                                  reason: fixes[0].category.title + (reasons ? " · " + fixes[0].reason : ""),
                                  upcoming: fixes.dropFirst().map { IslandFix(category: $0.category, swap: FixSwap(old: $0.old, new: $0.new)) },
                                  position: 1, pending: 3))
-        case .applied: .done(title: "3 fixes applied", detail: "⌘Z undoes")
+        case .applied: .done(title: String(localized: "3 fixes applied"), detail: String(localized: "⌘Z undoes"))
         case .clean, .pointing: nil
         }
         return ZStack {
@@ -358,7 +358,8 @@ private struct MenuBarStrip: View {
     var body: some View {
         HStack(spacing: 18) {
             Text("Editor").fontWeight(.bold)
-            ForEach(["File", "Edit", "View", "Window", "Help"], id: \.self) { Text($0) }
+            ForEach([String(localized: "File"), String(localized: "Edit"), String(localized: "View"),
+                     String(localized: "Window"), String(localized: "Help")], id: \.self) { Text($0) }
             Spacer()
             Image(systemName: "text.badge.checkmark")
             Image(systemName: "wifi")

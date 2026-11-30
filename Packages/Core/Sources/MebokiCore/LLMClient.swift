@@ -71,7 +71,7 @@ public struct LLMClient: Corrector {
         let (data, resp) = try await URLSession.shared.data(for: req)
         guard let http = resp as? HTTPURLResponse, http.statusCode == 200 else {
             let code = (resp as? HTTPURLResponse)?.statusCode ?? -1
-            throw Failure(message: "Model server returned HTTP \(code): \(String(decoding: data.prefix(300), as: UTF8.self))")
+            throw Failure(message: String(localized: "Model server returned HTTP \(code): \(String(decoding: data.prefix(300), as: UTF8.self))"))
         }
         guard
             let json = try JSONSerialization.jsonObject(with: data) as? [String: Any],
@@ -79,7 +79,7 @@ public struct LLMClient: Corrector {
             let choice = choices.first,
             let message = choice["message"] as? [String: Any],
             let content = message["content"] as? String
-        else { throw Failure(message: "Unexpected response from model server") }
+        else { throw Failure(message: String(localized: "Unexpected response from model server")) }
         let finish = choice["finish_reason"] as? String
         return Reply(text: content, truncated: finish == "length")
     }

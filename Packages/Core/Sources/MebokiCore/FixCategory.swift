@@ -11,11 +11,11 @@ public enum FixCategory: String, CaseIterable, Sendable {
     /// Display name for the chip ("Spelling", …).
     public var title: String {
         switch self {
-        case .spelling: return "Spelling"
-        case .grammar: return "Grammar"
-        case .clarity: return "Clarity"
-        case .punctuation: return "Punctuation"
-        case .rewrite: return "Rewrite"
+        case .spelling: return String(localized: "Spelling")
+        case .grammar: return String(localized: "Grammar")
+        case .clarity: return String(localized: "Clarity")
+        case .punctuation: return String(localized: "Punctuation")
+        case .rewrite: return String(localized: "Rewrite")
         }
     }
 }
@@ -61,21 +61,21 @@ public enum FixClassifier {
         let old = trimmed(edit.original), new = trimmed(edit.replacement)
         switch category {
         case .clarity:
-            return "The word “\(old)” is repeated."
+            return String(localized: "The word “\(old)” is repeated.")
         case .punctuation:
-            return "“\(punctuationContext(edit, in: text))” needs different punctuation."
+            return String(localized: "“\(punctuationContext(edit, in: text))” needs different punctuation.")
         case .spelling:
             if old.lowercased() == new.lowercased() {
                 let up = new.first.map { $0.isUppercase } ?? false
-                return up ? "“\(new)” should be capitalized." : "“\(new)” should be lowercase."
+                return up ? String(localized: "“\(new)” should be capitalized.") : String(localized: "“\(new)” should be lowercase.")
             }
-            return "“\(new)” is the correct spelling."
+            return String(localized: "“\(new)” is the correct spelling.")
         case .rewrite:
-            return "These changes work together: the sentence reads better rewritten."
+            return String(localized: "These changes work together: the sentence reads better rewritten.")
         case .grammar:
-            if new.isEmpty { return "Grammar: remove “\(old)”." }
-            if old.isEmpty { return "Grammar: add “\(new)”." }
-            return "Grammar: “\(old)” → “\(new)”."
+            if new.isEmpty { return String(localized: "Grammar: remove “\(old)”.") }
+            if old.isEmpty { return String(localized: "Grammar: add “\(new)”.") }
+            return String(localized: "Grammar: “\(old)” → “\(new)”.")
         }
     }
 

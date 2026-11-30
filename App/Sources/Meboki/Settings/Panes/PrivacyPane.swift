@@ -20,16 +20,16 @@ struct PrivacyPane: View {
                     SettingsRow("Text sent to the internet") { Pill("Never", kind: .success) }
                 }
                 SettingsDivider()
-                SettingsRow("Model downloads",
+                SettingsRow(String(localized: "Model downloads"),
                             subtitle: settings.modelSource == .apple
-                                ? "Only when you download an open model; Apple Intelligence is part of macOS"
-                                : "Pinned Hugging Face files, checked with SHA-256") {
-                    Pill("huggingface.co")
+                                ? String(localized: "Only when you download an open model; Apple Intelligence is part of macOS")
+                                : String(localized: "Pinned Hugging Face files, checked with SHA-256")) {
+                    Pill(verbatim: "huggingface.co", kind: .neutral)
                 }
                 SettingsDivider()
                 SettingsRow("Licence check",
                             subtitle: "With a licence, Meboki downloads the public list of refunded keys from meboki.com once a day. Nothing about you or your key is sent.") {
-                    Pill("meboki.com")
+                    Pill(verbatim: "meboki.com", kind: .neutral)
                 }
                 SettingsDivider()
                 if updates.isEnabled {
@@ -40,7 +40,7 @@ struct PrivacyPane: View {
                     SettingsDivider()
                 }
                 SettingsRow(leading: {
-                    SettingsLabel(title: "Logs", subtitle: "~/Library/Logs/Meboki/", monospacedSubtitle: true)
+                    SettingsLabel(title: String(localized: "Logs"), subtitle: "~/Library/Logs/Meboki/", monospacedSubtitle: true)
                 }, control: {
                     HStack(spacing: 12) {
                         Button("Show in Finder", action: model.actions.showLogs).buttonStyle(.ds(.secondary, small: true))

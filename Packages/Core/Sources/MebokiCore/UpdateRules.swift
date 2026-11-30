@@ -109,38 +109,38 @@ public enum UpdateNudge {
 
 /// The words the app uses for updates (Settings, the menu-bar popover, the menu).
 public enum UpdateText {
-    public static let checkNow = "Check for Updates…"
-    public static let automaticChecks = "Check for updates automatically"
-    public static let automaticChecksDetail = "Once a day, Meboki asks whether a new version is out. Nothing about you is sent."
-    public static let automaticInstall = "Install updates automatically"
-    public static let automaticInstallDetail = "Installs a new version while you're away from the Mac. Off: Meboki shows the update and waits for you."
-    public static let privacyTitle = "Updates"
+    public static let checkNow = String(localized: "Check for Updates…")
+    public static let automaticChecks = String(localized: "Check for updates automatically")
+    public static let automaticChecksDetail = String(localized: "Once a day, Meboki asks whether a new version is out. Nothing about you is sent.")
+    public static let automaticInstall = String(localized: "Install updates automatically")
+    public static let automaticInstallDetail = String(localized: "Installs a new version while you're away from the Mac. Off: Meboki shows the update and waits for you.")
+    public static let privacyTitle = String(localized: "Updates")
 
     public static func privacyDetail(automaticChecks: Bool) -> String {
         automaticChecks
-            ? "Once a day, Meboki downloads the public list of versions. Nothing about you, your text or your licence is sent."
-            : "Off. Meboki looks for a new version only when you ask."
+            ? String(localized: "Once a day, Meboki downloads the public list of versions. Nothing about you, your text or your licence is sent.")
+            : String(localized: "Off. Meboki looks for a new version only when you ask.")
     }
 
-    public static func available(_ version: String) -> String { "Update available · \(version)" }
+    public static func available(_ version: String) -> String { String(localized: "Update available · \(version)") }
 
     /// The popup pill: "Update 1.0.3".
-    public static func badge(_ version: String) -> String { "Update \(version)" }
+    public static func badge(_ version: String) -> String { String(localized: "Update \(version)") }
     /// The popup banner: "Meboki 1.0.3 is ready" · "Found 9 days ago · you're on 1.0.2" · "Install…".
-    public static func bannerTitle(_ version: String) -> String { "Meboki \(version) is ready" }
+    public static func bannerTitle(_ version: String) -> String { String(localized: "Meboki \(version) is ready") }
     public static func bannerDetail(daysWaiting: Int, current: String) -> String {
-        "\(found(daysWaiting: daysWaiting)) · you're on \(current)"
+        String(localized: "\(found(daysWaiting: daysWaiting)) · you're on \(current)")
     }
     /// "Found today", "Found yesterday", "Found 9 days ago".
     public static func found(daysWaiting: Int) -> String {
         switch daysWaiting {
-        case ...0: "Found today"
-        case 1: "Found yesterday"
-        default: "Found \(daysWaiting) days ago"
+        case ...0: String(localized: "Found today")
+        case 1: String(localized: "Found yesterday")
+        default: String(localized: "Found \(daysWaiting) days ago")
         }
     }
-    public static let bannerButton = "Install…"
-    public static let badgeHint = "Opens the update window"
+    public static let bannerButton = String(localized: "Install…")
+    public static let badgeHint = String(localized: "Opens the update window")
 
     /// "Checked today at 14:05", "Checked 12 Nov"; nil before the first check.
     public static func lastChecked(_ date: Date?, now: Date = Date(), calendar: Calendar = .current,
@@ -153,10 +153,10 @@ public enum UpdateText {
         if calendar.isDate(date, inSameDayAs: now) {
             f.dateStyle = .none
             f.timeStyle = .short
-            return "Checked today at \(f.string(from: date))"
+            return String(localized: "Checked today at \(f.string(from: date))")
         }
         f.dateStyle = .medium
         f.timeStyle = .none
-        return "Checked \(f.string(from: date))"
+        return String(localized: "Checked \(f.string(from: date))")
     }
 }

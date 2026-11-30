@@ -295,7 +295,7 @@ final class WhatsNewWindowController: NSObject, NSWindowDelegate {
         let w = NSWindow(contentRect: NSRect(origin: .zero, size: size),
                          styleMask: [.titled, .closable, .fullSizeContentView],
                          backing: .buffered, defer: false)
-        w.title = changelog ? "Meboki Changelog" : "What's New in Meboki"
+        w.title = changelog ? String(localized: "Meboki Changelog") : String(localized: "What's New in Meboki")
         w.titleVisibility = .hidden
         w.titlebarAppearsTransparent = true
         w.isReleasedWhenClosed = false

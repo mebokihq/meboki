@@ -27,7 +27,7 @@ struct UpdatePill: View {
         Button(action: action) {
             HStack(spacing: 4) {
                 Image(systemName: "arrow.down.circle.fill").font(.system(size: 12, weight: .semibold))
-                Text(compact ? "Update" : UpdateText.badge(badge.version))
+                Text(compact ? String(localized: "Update") : UpdateText.badge(badge.version))
                     .font(DS.Font.pill)
                     .monospacedDigit()
                     .lineLimit(1)

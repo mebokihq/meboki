@@ -41,13 +41,18 @@ struct Kbd: View {
     /// The keycap itself is hidden from VoiceOver; the button's label carries the key instead.
     static func spoken(_ glyphs: String) -> String {
         let names: [Character: String] = [
-            "⌃": "Control", "⌥": "Option", "⇧": "Shift", "⌘": "Command", "⏎": "Return", "↩": "Return",
-            "⌤": "Enter", "⇥": "Tab", "⌫": "Delete", "⌦": "Forward Delete", "⎋": "Escape", "←": "Left Arrow",
-            "→": "Right Arrow", "↑": "Up Arrow", "↓": "Down Arrow", ",": "Comma", ".": "Period", "/": "Slash",
-            ";": "Semicolon", "'": "Quote", "[": "Left Bracket", "]": "Right Bracket", "\\": "Backslash",
-            "-": "Minus", "=": "Equals", "`": "Grave Accent",
+            "⌃": String(localized: "Control"), "⌥": String(localized: "Option"), "⇧": String(localized: "Shift"),
+            "⌘": String(localized: "Command"), "⏎": String(localized: "Return"), "↩": String(localized: "Return"),
+            "⌤": String(localized: "Enter"), "⇥": String(localized: "Tab"), "⌫": String(localized: "Delete"),
+            "⌦": String(localized: "Forward Delete"), "⎋": String(localized: "Escape"),
+            "←": String(localized: "Left Arrow"), "→": String(localized: "Right Arrow"),
+            "↑": String(localized: "Up Arrow"), "↓": String(localized: "Down Arrow"), ",": String(localized: "Comma"),
+            ".": String(localized: "Period"), "/": String(localized: "Slash"), ";": String(localized: "Semicolon"),
+            "'": String(localized: "Quote"), "[": String(localized: "Left Bracket"),
+            "]": String(localized: "Right Bracket"), "\\": String(localized: "Backslash"),
+            "-": String(localized: "Minus"), "=": String(localized: "Equals"), "`": String(localized: "Grave Accent"),
         ]
-        if glyphs == "Esc" { return "Escape" }
+        if glyphs == "Esc" { return String(localized: "Escape") }
         var words: [String] = []
         var rest = ""
         for c in glyphs {
@@ -60,13 +65,19 @@ struct Kbd: View {
                 rest.append(c)
             }
         }
-        if !rest.isEmpty { words.append(rest == "Esc" ? "Escape" : rest) }
+        if !rest.isEmpty { words.append(rest == "Esc" ? String(localized: "Escape") : rest) }
         return words.joined(separator: " ")
     }
 }
 
 extension View {
     /// VoiceOver label for a button that shows a keycap: "Apply all 6 fixes, Return" (§11).
+    /// Literals are localized; pass a `String` for text that is already localized.
+    func dsKeyLabel(_ title: String.LocalizationValue, kbd: String?) -> some View {
+        dsKeyLabel(String(localized: title), kbd: kbd)
+    }
+
+    @_disfavoredOverload
     func dsKeyLabel(_ title: String, kbd: String?) -> some View {
         accessibilityLabel(kbd.map { "\(title), \(Kbd.spoken($0))" } ?? title)
     }
@@ -79,7 +90,16 @@ struct DSLabel: View {
     var systemImage: String?
     var kbd: String?
 
+    init(_ title: String.LocalizationValue, systemImage: String? = nil, kbd: String? = nil) {
+        self.init(verbatim: String(localized: title), systemImage: systemImage, kbd: kbd)
+    }
+
+    @_disfavoredOverload
     init(_ title: String, systemImage: String? = nil, kbd: String? = nil) {
+        self.init(verbatim: title, systemImage: systemImage, kbd: kbd)
+    }
+
+    init(verbatim title: String, systemImage: String?, kbd: String?) {
         self.title = title
         self.systemImage = systemImage
         self.kbd = kbd
@@ -189,8 +209,18 @@ extension ButtonStyle where Self == DSLinkButtonStyle {
 // MARK: - Segmented
 
 /// Capsule track `control`, padding 2; items 12 pt medium, padding 4 × 12; selected thumb `controlOn` with shadow.
+/// Narrow segments for `DSSegmented` (less padding per segment), set where long labels (German) must fit.
+private struct DSSegmentedCompactKey: EnvironmentKey { static let defaultValue = false }
+extension EnvironmentValues {
+    var dsSegmentedCompact: Bool {
+        get { self[DSSegmentedCompactKey.self] }
+        set { self[DSSegmentedCompactKey.self] = newValue }
+    }
+}
+
 struct DSSegmented<Value: Hashable>: View {
     @Binding var selection: Value
+    @Environment(\.dsSegmentedCompact) private var compact
     let options: [(value: Value, label: String)]
     /// Options that can't be picked now (free mode): drawn dimmed with a lock; a tap calls `onLockedTap` and
     /// leaves the selection alone.
@@ -213,7 +243,7 @@ struct DSSegmented<Value: Hashable>: View {
                     .opacity(isLocked ? 0.5 : 1)
                     .lineLimit(1)
                     .padding(.vertical, 4)
-                    .padding(.horizontal, 12)
+                    .padding(.horizontal, compact ? 8 : 12)
                     .background {
                         if selected {
                             Capsule().fill(DS.controlOn)
@@ -296,7 +326,16 @@ struct Pill: View {
     let title: String
     var kind: Kind = .neutral
 
+    init(_ title: String.LocalizationValue, kind: Kind = .neutral) {
+        self.init(verbatim: String(localized: title), kind: kind)
+    }
+
+    @_disfavoredOverload
     init(_ title: String, kind: Kind = .neutral) {
+        self.init(verbatim: title, kind: kind)
+    }
+
+    init(verbatim title: String, kind: Kind) {
         self.title = title
         self.kind = kind
     }

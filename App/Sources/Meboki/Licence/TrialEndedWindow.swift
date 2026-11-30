@@ -28,16 +28,16 @@ struct TrialEndedView: View {
         VStack(alignment: .leading, spacing: 0) {
             PageHeader(symbol: isTrial ? "hourglass" : "exclamationmark.triangle.fill",
                        color: isTrial ? 0x8E8E93 : 0xFF5A5F,
-                       title: isTrial ? "Your trial has ended" : "This licence is no longer valid",
+                       title: isTrial ? String(localized: "Your trial has ended") : String(localized: "This licence is no longer valid"),
                        subtitle: subtitle)
             if isTrial {
                 HStack(alignment: .top, spacing: 12) {
-                    column("Still free", symbol: "checkmark", tint: DS.ok, items: [
-                        "Check with \(hotkey)", "All models and your own API key",
-                        "Apply, Apply all, Ignore", "Privacy settings"])
-                    column("Needs a licence", symbol: "lock.fill", tint: DS.textSecondary, items: [
-                        "Underlines as you type", "Bubble and island popups",
-                        "Check for and casual mode", "Per-app On and Casual"])
+                    column(String(localized: "Still free"), symbol: "checkmark", tint: DS.ok, items: [
+                        String(localized: "Check with \(hotkey)"), String(localized: "All models and your own API key"),
+                        String(localized: "Apply, Apply all, Ignore"), String(localized: "Privacy settings")])
+                    column(String(localized: "Needs a licence"), symbol: "lock.fill", tint: DS.textSecondary, items: [
+                        String(localized: "Underlines as you type"), String(localized: "Bubble and island popups"),
+                        String(localized: "Check for and casual mode"), String(localized: "Per-app On and Casual")])
                 }
                 .padding(.bottom, 14)
                 HStack(spacing: 7) {
@@ -77,8 +77,8 @@ struct TrialEndedView: View {
     private var subtitle: String {
         switch variant {
         case .trialEnded: LicenceText.trialEnded
-        case .revoked: "It was refunded or cancelled, so Meboki is in free mode."
-        case .expired: "It has expired, so Meboki is in free mode."
+        case .revoked: String(localized: "It was refunded or cancelled, so Meboki is in free mode.")
+        case .expired: String(localized: "It has expired, so Meboki is in free mode.")
         }
     }
 
@@ -163,7 +163,7 @@ final class TrialEndedWindowController: NSObject, NSWindowDelegate {
         let w = NSWindow(contentRect: NSRect(origin: .zero, size: size),
                          styleMask: [.titled, .closable, .fullSizeContentView],
                          backing: .buffered, defer: false)
-        w.title = variant == .trialEnded ? "Your trial has ended" : "Licence"
+        w.title = variant == .trialEnded ? String(localized: "Your trial has ended") : String(localized: "Licence")
         w.titleVisibility = .hidden
         w.titlebarAppearsTransparent = true
         w.isReleasedWhenClosed = false

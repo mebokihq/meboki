@@ -14,7 +14,7 @@ enum ActivationError: Error, Equatable {
         case .invalid(let e): e.message
         case .revoked: LicenceText.revoked
         case .expired: LicenceText.expired
-        case .saveFailed(let why): "Couldn't save the key: \(why)"
+        case .saveFailed(let why): String(localized: "Couldn't save the key: \(why)")
         }
     }
 }

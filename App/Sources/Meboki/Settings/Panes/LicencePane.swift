@@ -39,7 +39,7 @@ struct LicencePane: View {
         .alert("Remove the licence from this Mac?", isPresented: $confirmRemove) {
             Button("Remove", role: .destructive) {
                 licence.removeLicence()
-                model.showToast(.info, "Licence removed from this Mac")
+                model.showToast(.info, String(localized: "Licence removed from this Mac"))
             }
             Button("Cancel", role: .cancel) {}
         } message: {
@@ -88,39 +88,41 @@ struct LicencePane: View {
         let used = licence.trialDaysUsed
         let line: String
         if licence.isLastTrialDay {
-            line = "Last day · everything stays on until midnight"
+            line = String(localized: "Last day · everything stays on until midnight")
         } else if used == 0 {
-            line = "\(licence.trialDaysLeft) days left · starts with your first check"
+            line = String(localized: "\(licence.trialDaysLeft) days left · starts with your first check")
         } else {
             let n = licence.trialDaysLeft
-            line = "\(n) \(n == 1 ? "day" : "days") left · only days you check text count"
+            line = n == 1 ? String(localized: "\(n) day left · only days you check text count")
+                : String(localized: "\(n) days left · only days you check text count")
         }
-        return card(symbol: "sparkles", badge: [DS.brand2, DS.brand], tint: DS.brand, title: "Full trial", line: line) {
+        return card(symbol: "sparkles", badge: [DS.brand2, DS.brand], tint: DS.brand, title: String(localized: "Full trial"), line: line) {
             TrialMeter(used: used)
         }
     }
 
     private func freeCard(_ reason: FreeReason) -> some View {
         let line = reason == .trialEnded
-            ? "Meboki checks only when you press \(hotkey). Your settings are saved and come back with a licence."
-            : "\(reason.message)\nMeboki checks only when you press \(hotkey)."
+            ? String(localized: "Meboki checks only when you press \(hotkey). Your settings are saved and come back with a licence.")
+            : String(localized: "\(reason.message)\nMeboki checks only when you press \(hotkey).")
         let bad = reason != .trialEnded
         return card(symbol: bad ? "exclamationmark.triangle.fill" : "lock.fill",
                     badge: bad ? [Color(nsColor: .hex(0xFF8A80)), DS.catSpelling]
                                : [Color(nsColor: .hex(0xA3A3AB)), Color(nsColor: .hex(0x636366))],
                     tint: bad ? DS.catSpelling : DS.textSecondary,
-                    title: "Free mode", line: line) {
+                    title: String(localized: "Free mode"), line: line) {
             EmptyView()
         }
     }
 
     private func licensedCard(_ info: LicenceInfo) -> some View {
         let date = Self.format(info.issued)
-        var line = "\(info.seats) \(info.seats == 1 ? "Mac" : "Macs") · since \(date)"
-        if let exp = info.expires { line += " · valid until \(Self.format(exp))" }
-        if info.sandbox { line += " · test purchase, works only in development builds" }
+        var line = info.seats == 1 ? String(localized: "\(info.seats) Mac · since \(date)")
+            : String(localized: "\(info.seats) Macs · since \(date)")
+        if let exp = info.expires { line += String(localized: " · valid until \(Self.format(exp))") }
+        if info.sandbox { line += String(localized: " · test purchase, works only in development builds") }
         return card(symbol: "checkmark.seal.fill", badge: [Color(nsColor: .hex(0x5EE08A)), DS.ok], tint: DS.ok,
-                    title: "Licensed to \(info.email)", line: line) { EmptyView() }
+                    title: String(localized: "Licensed to \(info.email)"), line: line) { EmptyView() }
     }
 
     private static func format(_ date: Date) -> String {
@@ -225,7 +227,7 @@ struct LicencePane: View {
             model.licenceKeyDraft = ""
             model.licenceError = nil
             model.licenceNote = nil
-            model.showToast(.success, "Licensed to \(info.email)")
+            model.showToast(.success, String(localized: "Licensed to \(info.email)"))
         case .failure(let error):
             model.licenceNote = nil
             model.licenceError = error.message
@@ -238,13 +240,13 @@ struct LicencePane: View {
         VStack(alignment: .leading, spacing: 0) {
             SettingsGroupHeader("What a licence adds")
             SettingsGroup {
-                addsRow("text.cursor", "Underlines as you type", "Checks the field you type in when you pause")
+                addsRow("text.cursor", String(localized: "Underlines as you type"), String(localized: "Checks the field you type in when you pause"))
                 SettingsDivider()
-                addsRow("bubble.left", "Bubble and island popups", "Free mode uses the glass card")
+                addsRow("bubble.left", String(localized: "Bubble and island popups"), String(localized: "Free mode uses the glass card"))
                 SettingsDivider()
-                addsRow("slider.horizontal.3", "Check for and casual mode", "Tune what Meboki flags, and relax in chat apps")
+                addsRow("slider.horizontal.3", String(localized: "Check for and casual mode"), String(localized: "Tune what Meboki flags, and relax in chat apps"))
                 SettingsDivider()
-                addsRow("macwindow", "Per-app On and Casual", "Choose automatic checking app by app")
+                addsRow("macwindow", String(localized: "Per-app On and Casual"), String(localized: "Choose automatic checking app by app"))
             }
             SettingsFootnote(symbol: "checkmark.circle",
                              text: "Always free: checking with \(hotkey), every model and your own API key, applying fixes, all privacy settings.")
@@ -269,12 +271,12 @@ struct LicencePane: View {
         SettingsGroupHeader("Your licence")
         SettingsGroup {
             SettingsRow(leading: {
-                SettingsLabel(title: "Licence key", subtitle: Self.truncated(info.key), monospacedSubtitle: true)
+                SettingsLabel(title: String(localized: "Licence key"), subtitle: Self.truncated(info.key), monospacedSubtitle: true)
             }, control: {
                 Button("Copy Key") {
                     NSPasteboard.general.clearContents()
                     NSPasteboard.general.setString(info.key, forType: .string)
-                    model.showToast(.success, "Key copied")
+                    model.showToast(.success, String(localized: "Key copied"))
                 }
                 .buttonStyle(.ds(.secondary, small: true))
             })

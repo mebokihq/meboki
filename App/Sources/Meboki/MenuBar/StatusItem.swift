@@ -42,7 +42,7 @@ final class StatusItem: NSObject {
         button.sendAction(on: [.leftMouseDown, .rightMouseUp])
         button.wantsLayer = true
         button.setAccessibilityLabel("Meboki")
-        button.setAccessibilityHelp("Click for controls. Right-click for the debug menu.")
+        button.setAccessibilityHelp(String(localized: "Click for controls. Right-click for the debug menu."))
         // The menu bar turns light or dark with the wallpaper: the dot's ring follows the menu-bar text color.
         appearanceObservation = button.observe(\.effectiveAppearance) { [weak self] _, _ in
             DispatchQueue.main.async { self?.update() }
@@ -136,8 +136,8 @@ final class StatusItem: NSObject {
             button.layer?.removeAnimation(forKey: "menuPulse")
         }
         var label = "Meboki"
-        if isChecking { label += ", checking" } else if isPaused { label += ", paused in this app" }
-        if hasUpdate { label += ", update available" }
+        if isChecking { label += String(localized: ", checking") } else if isPaused { label += String(localized: ", paused in this app") }
+        if hasUpdate { label += String(localized: ", update available") }
         button.setAccessibilityLabel(label)
     }
 

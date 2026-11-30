@@ -8,7 +8,16 @@ struct SettingsGroupHeader: View {
     let title: String
     var first = false
 
+    init(_ title: String.LocalizationValue, first: Bool = false) {
+        self.init(verbatim: String(localized: title), first: first)
+    }
+
+    @_disfavoredOverload
     init(_ title: String, first: Bool = false) {
+        self.init(verbatim: title, first: first)
+    }
+
+    init(verbatim title: String, first: Bool) {
         self.title = title
         self.first = first
     }
@@ -64,6 +73,13 @@ struct SettingsRow<Leading: View, Control: View>: View {
 }
 
 extension SettingsRow where Leading == SettingsLabel {
+    /// Literals are localized; pass a `String` for text that is already localized or not UI text.
+    init(_ title: String.LocalizationValue, subtitle: String.LocalizationValue? = nil,
+         @ViewBuilder control: () -> Control) {
+        self.init(String(localized: title), subtitle: subtitle.map { String(localized: $0) }, control: control)
+    }
+
+    @_disfavoredOverload
     init(_ title: String, subtitle: String? = nil, @ViewBuilder control: () -> Control) {
         leading = SettingsLabel(title: title, subtitle: subtitle)
         self.control = control()
@@ -75,6 +91,19 @@ struct SettingsLabel: View {
     let title: String
     var subtitle: String?
     var monospacedSubtitle = false
+
+    /// Literals are localized; pass a `String` for text that is already localized or not UI text.
+    init(title: String.LocalizationValue, subtitle: String.LocalizationValue? = nil, monospacedSubtitle: Bool = false) {
+        self.init(title: String(localized: title), subtitle: subtitle.map { String(localized: $0) },
+                  monospacedSubtitle: monospacedSubtitle)
+    }
+
+    @_disfavoredOverload
+    init(title: String, subtitle: String? = nil, monospacedSubtitle: Bool = false) {
+        self.title = title
+        self.subtitle = subtitle
+        self.monospacedSubtitle = monospacedSubtitle
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 1) {
@@ -93,6 +122,17 @@ struct SettingsLabel: View {
 struct SettingsSwitch: View {
     @Binding var isOn: Bool
     var label: String
+
+    /// The literal label is localized; pass a `String` for one that is already localized.
+    init(isOn: Binding<Bool>, label: String.LocalizationValue) {
+        self.init(isOn: isOn, label: String(localized: label))
+    }
+
+    @_disfavoredOverload
+    init(isOn: Binding<Bool>, label: String) {
+        _isOn = isOn
+        self.label = label
+    }
 
     var body: some View {
         // The DS switch style draws its label, so the label stays empty and goes to accessibility only.
@@ -159,6 +199,11 @@ struct SettingsFootnote<Trailing: View>: View {
 }
 
 extension SettingsFootnote where Trailing == EmptyView {
+    init(symbol: String, text: String.LocalizationValue) {
+        self.init(symbol: symbol, text: String(localized: text))
+    }
+
+    @_disfavoredOverload
     init(symbol: String, text: String) {
         self.symbol = symbol
         self.text = text

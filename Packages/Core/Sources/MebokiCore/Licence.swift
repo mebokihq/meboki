@@ -59,13 +59,13 @@ public enum LicenceError: Error, Sendable, Equatable {
 /// Every licence line the user can see, in one place.
 public enum LicenceText {
     public static let supportEmail = "support@meboki.com"
-    public static let notAKey = "That doesn't look like a Meboki licence key. Copy the whole key from your purchase email, starting with MEBOKI-."
-    public static let damaged = "This key is incomplete or was changed. Copy it again from your purchase email."
-    public static let newerFormat = "This key needs a newer version of Meboki."
-    public static let replaceNote = "A licence is already active on this Mac. Press Activate to replace it."
-    public static let revoked = "This licence was refunded or cancelled. Questions: \(supportEmail)"
-    public static let expired = "This licence has expired. Renew it to keep the full app."
-    public static let trialEnded = "Meboki is now in free mode. Your settings are saved and come back with a licence."
+    public static let notAKey = String(localized: "That doesn't look like a Meboki licence key. Copy the whole key from your purchase email, starting with MEBOKI-.")
+    public static let damaged = String(localized: "This key is incomplete or was changed. Copy it again from your purchase email.")
+    public static let newerFormat = String(localized: "This key needs a newer version of Meboki.")
+    public static let replaceNote = String(localized: "A licence is already active on this Mac. Press Activate to replace it.")
+    public static let revoked = String(localized: "This licence was refunded or cancelled. Questions: \(supportEmail)")
+    public static let expired = String(localized: "This licence has expired. Renew it to keep the full app.")
+    public static let trialEnded = String(localized: "Meboki is now in free mode. Your settings are saved and come back with a licence.")
 }
 
 /// Licence keys: `MEBOKI-` + base64url(payload JSON) + `.` + base64url(Ed25519 signature over those payload bytes),

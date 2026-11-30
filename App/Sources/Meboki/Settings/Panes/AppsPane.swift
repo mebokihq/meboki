@@ -83,8 +83,7 @@ struct AppsPane: View {
                 }
             }
             SettingsFootnote(symbol: "chevron.left.forwardslash.chevron.right",
-                             text: "A field that looks like code (a script, JSON, a terminal session) isn't checked "
-                                 + "as you type in any app.")
+                             text: "A field that looks like code (a script, JSON, a terminal session) isn't checked as you type in any app.")
             SettingsFootnote(symbol: "lock", text: "Password fields and secure input are never read, in any app.")
         }
         .task { installedSkipped = await Self.findInstalledSkippedApps() }
@@ -106,7 +105,7 @@ struct AppsPane: View {
                     }
                     if let subtitle {
                         HStack(spacing: 2) {
-                            Text(mode == defaultMode ? subtitle : "\(subtitle) · default \(defaultMode.title)")
+                            Text(mode == defaultMode ? subtitle : String(localized: "\(subtitle) · default \(defaultMode.title)"))
                                 .font(DS.Font.caption).foregroundStyle(DS.textSecondary).lineLimit(1)
                             if chosen {
                                 Button("Reset") { settings.resetAppMode(app.id) }
@@ -137,8 +136,8 @@ struct AppsPane: View {
     /// Add App…: pick an app in Applications; it's listed with its default mode, ready to change.
     private func addApp() {
         let panel = NSOpenPanel()
-        panel.title = "Add an App"
-        panel.prompt = "Add"
+        panel.title = String(localized: "Add an App")
+        panel.prompt = String(localized: "Add")
         panel.allowedContentTypes = [.application]
         panel.allowsMultipleSelection = false
         panel.canChooseDirectories = false

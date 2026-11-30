@@ -142,9 +142,9 @@ struct AnchoredBubble: View {
     }
 
     private var accessibilityText: String {
-        if state.swap.new.isEmpty { return "Remove “\(state.swap.old)”" }
-        if state.swap.old.isEmpty { return "Add “\(state.swap.new)”" }
-        return "Replace “\(state.swap.old)” with “\(state.swap.new)”"
+        if state.swap.new.isEmpty { return String(localized: "Remove “\(state.swap.old)”") }
+        if state.swap.old.isEmpty { return String(localized: "Add “\(state.swap.new)”") }
+        return String(localized: "Replace “\(state.swap.old)” with “\(state.swap.new)”")
     }
 }
 
@@ -272,7 +272,7 @@ final class BubblePanel {
 
     init() {
         hosted = HostedPanel(BubbleRoot(state: nil, appear: appear), canBecomeKey: true)
-        hosted.panel.setAccessibilityLabel("Meboki fix")
+        hosted.panel.setAccessibilityLabel(String(localized: "Meboki fix"))
     }
 
     private var actions: BubbleActions {

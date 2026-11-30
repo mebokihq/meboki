@@ -5,7 +5,7 @@ struct ShortcutsPane: View {
     @ObservedObject var model: SettingsModel
     @ObservedObject var settings: AppSettings
 
-    private static let popupKeys: [(String, [String])] = [
+    private static let popupKeys: [(String.LocalizationValue, [String])] = [
         ("Apply all fixes", ["⏎"]),
         ("Apply this fix", ["⇧⏎"]),
         ("Skip / Ignore", ["⇥"]),
@@ -26,7 +26,7 @@ struct ShortcutsPane: View {
             SettingsGroup {
                 ForEach(Self.popupKeys.indices, id: \.self) { i in
                     if i > 0 { SettingsDivider() }
-                    SettingsRow(Self.popupKeys[i].0) { KeyField(glyphs: Self.popupKeys[i].1) }
+                    SettingsRow(String(localized: Self.popupKeys[i].0)) { KeyField(glyphs: Self.popupKeys[i].1) }
                 }
             }
         }

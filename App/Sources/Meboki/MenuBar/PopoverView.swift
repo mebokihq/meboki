@@ -24,7 +24,7 @@ struct PopoverStatus: Equatable {
 /// Live state the popover shows; `AppDelegate` keeps it current.
 @MainActor
 final class PopoverModel: ObservableObject {
-    @Published var status = PopoverStatus(kind: .busy, text: "Starting…")
+    @Published var status = PopoverStatus(kind: .busy, text: String(localized: "Starting…"))
     @Published var modelID = ""
     @Published var modelName = ""
     @Published var peakMemoryGB = 0.0
@@ -91,7 +91,8 @@ struct PopoverView: View {
             modelRow
             menuRows
             trialRow
-            PrivacyLine(text: model.cloudProvider.map { "Cloud: text you check goes to \($0)" } ?? "Your text stays on this Mac",
+            PrivacyLine(text: model.cloudProvider.map { String(localized: "Cloud: text you check goes to \($0)") }
+                            ?? String(localized: "Your text stays on this Mac"),
                         symbol: model.cloudProvider == nil ? "lock" : "cloud")
                 .frame(maxWidth: .infinity)
         }
@@ -242,20 +243,22 @@ struct PopoverView: View {
             HStack(spacing: 6) {
                 // Milestone B (§8.1): a review started with the hotkey follows typing.
                 // Free mode: locked, a click goes to Settings › Licence (the stored value is kept).
-                ToggleTile(symbol: locked ? "lock.fill" : "underline", title: "Underline as I type",
-                           state: locked ? "Needs a licence" : settings.underlineAsYouType ? "On" : "Off",
+                ToggleTile(symbol: locked ? "lock.fill" : "underline", title: String(localized: "Underline as I type"),
+                           state: locked ? String(localized: "Needs a licence")
+                               : settings.underlineAsYouType ? String(localized: "On") : String(localized: "Off"),
                            isOn: !locked && settings.underlineAsYouType, dimmed: locked) {
                     if locked { actions.openLicence() } else { settings.underlineAsYouType.toggle() }
                 }
                 pauseTile
             }
+            .fixedSize(horizontal: false, vertical: true)
             VStack(spacing: 0) {
-                WideRow(title: "English") {
+                WideRow(title: String(localized: "English")) {
                     DSSegmented(selection: $settings.englishVariant,
                                 options: EnglishVariant.allCases.map { ($0, $0.rawValue) })
                 }
                 DSSeparator().padding(.horizontal, 12)
-                WideRow(title: "Check", locked: locked) {
+                WideRow(title: String(localized: "Check"), locked: locked) {
                     DSSegmented(selection: $settings.checkLevel,
                                 options: CheckLevel.allCases.map { ($0, $0.title) })
                         .opacity(locked ? 0.5 : 1)
@@ -271,13 +274,15 @@ struct PopoverView: View {
     @ViewBuilder private var pauseTile: some View {
         if let id = model.appBundleID {
             let paused = settings.isPaused(id)
-            ToggleTile(symbol: "pause", title: "Pause in \(model.appName ?? "this app")",
-                       state: paused ? "Paused" : settings.effectiveAppMode(id) == .manual ? "Manual" : "Checking",
+            ToggleTile(symbol: "pause", title: String(localized: "Pause in \(model.appName ?? String(localized: "this app"))"),
+                       state: paused ? String(localized: "Paused")
+                           : settings.effectiveAppMode(id) == .manual ? String(localized: "Manual") : String(localized: "Checking"),
                        isOn: paused) {
                 settings.setPaused(!paused, bundleID: id, name: model.appName)
             }
         } else {
-            ToggleTile(symbol: "pause", title: "Pause in this app", state: "No app in front", isOn: false) {}
+            ToggleTile(symbol: "pause", title: String(localized: "Pause in this app"), state: String(localized: "No app in front"),
+                       isOn: false) {}
                 .disabled(true)
         }
     }
@@ -291,7 +296,8 @@ struct PopoverView: View {
                 VStack(alignment: .leading, spacing: 0) {
                     Text(model.modelName).font(DS.Font.bodySemibold).foregroundStyle(DS.text)
                     if model.builtIn {
-                        Text("Built into macOS · " + String(format: "%.1f s", AppleModel.paragraphSeconds) + " per paragraph")
+                        Text(String(localized: "Built into macOS · ") + String(format: "%.1f s", AppleModel.paragraphSeconds)
+                             + String(localized: " per paragraph"))
                             .font(DS.Font.footnote)
                             .foregroundStyle(DS.textSecondary)
                             .lineLimit(1)
@@ -306,9 +312,9 @@ struct PopoverView: View {
                         DSMeter(value: model.unloaded ? 0 : model.peakMemoryGB / Double(max(1, model.ramGB)), height: 4)
                             .padding(.top, 4)
                         Text(model.unloaded
-                             ? "Unloaded to free memory · loads on the next check"
-                             : "\(Self.gb(model.peakMemoryGB)) GB of \(model.ramGB) GB · "
-                                + String(format: "%.1f s", model.paragraphSeconds) + " per paragraph")
+                             ? String(localized: "Unloaded to free memory · loads on the next check")
+                             : String(localized: "\(Self.gb(model.peakMemoryGB)) GB of \(model.ramGB) GB · ")
+                                + String(format: "%.1f s", model.paragraphSeconds) + String(localized: " per paragraph"))
                             .font(DS.Font.footnote)
                             .foregroundStyle(DS.textSecondary)
                             .lineLimit(1)
@@ -333,9 +339,9 @@ struct PopoverView: View {
 
     private var menuRows: some View {
         VStack(spacing: 0) {
-            MenuRow(title: "Models…", action: actions.openModels)
-            MenuRow(title: "Settings…", shortcut: "⌘,", action: actions.openSettings)
-            MenuRow(title: "Quit Meboki", shortcut: "⌘Q", action: actions.quit)
+            MenuRow(title: String(localized: "Models…"), action: actions.openModels)
+            MenuRow(title: String(localized: "Settings…"), shortcut: "⌘,", action: actions.openSettings)
+            MenuRow(title: String(localized: "Quit Meboki"), shortcut: "⌘Q", action: actions.quit)
         }
         .padding(.top, 4)
         .overlay(alignment: .top) { DSSeparator() }
@@ -377,14 +383,16 @@ private struct ToggleTile: View {
                         if isOn { Circle().fill(DS.brandGradient) } else { Circle().fill(DS.control2) }
                     }
                 VStack(alignment: .leading, spacing: 0) {
+                    // Two lines for long titles (German, long app names); the row's tiles share one height.
                     Text(title).font(.system(size: 12, weight: .semibold)).foregroundStyle(DS.text)
-                        .lineLimit(1).truncationMode(.middle)
+                        .lineLimit(2).truncationMode(.middle)
+                        .fixedSize(horizontal: false, vertical: true)
                     Text(state).font(DS.Font.footnote).foregroundStyle(DS.textSecondary).lineLimit(1)
                 }
                 Spacer(minLength: 0)
             }
             .padding(EdgeInsets(top: 8, leading: 8, bottom: 8, trailing: 8))
-            .frame(maxWidth: .infinity, alignment: .leading)
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
             .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(DS.control))
             .contentShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
             .opacity(isEnabled && !dimmed ? 1 : 0.55)
@@ -404,15 +412,29 @@ private struct WideRow<Control: View>: View {
     @ViewBuilder let control: Control
 
     var body: some View {
-        HStack(spacing: 8) {
-            Text(title).font(.system(size: 12.5, weight: .semibold)).foregroundStyle(DS.text)
-            if locked { LockBadge(caption: false) }
-            Spacer(minLength: 0)
-            control
+        // Title and control side by side; stacked when they don't fit the 320 pt popover (German).
+        ViewThatFits(in: .horizontal) {
+            HStack(spacing: 8) {
+                titleLine
+                Spacer(minLength: 0)
+                control
+            }
+            VStack(alignment: .leading, spacing: 6) {
+                titleLine
+                control.environment(\.dsSegmentedCompact, true)
+            }
+            .padding(.vertical, 3)
         }
         .padding(EdgeInsets(top: 5, leading: 12, bottom: 5, trailing: 6))
         .accessibilityElement(children: .contain)
-        .accessibilityLabel(locked ? "\(title), needs a licence" : title)
+        .accessibilityLabel(locked ? String(localized: "\(title), needs a licence") : title)
+    }
+
+    private var titleLine: some View {
+        HStack(spacing: 8) {
+            Text(title).font(.system(size: 12.5, weight: .semibold)).foregroundStyle(DS.text)
+            if locked { LockBadge(caption: false) }
+        }
     }
 }
 
@@ -516,9 +538,9 @@ final class PopoverPanel {
     /// "Trial · 4 days left", "Trial · last day", "Trial · 7 days" (nothing checked yet); nil outside the trial.
     static func trialText(_ licence: LicenceManager) -> String? {
         guard case .trial(let left) = licence.entitlement else { return nil }
-        if licence.isLastTrialDay { return "Trial · last day" }
-        if licence.trialDaysUsed == 0 { return "Trial · \(left) days" }
-        return "Trial · \(left) \(left == 1 ? "day" : "days") left"
+        if licence.isLastTrialDay { return String(localized: "Trial · last day") }
+        if licence.trialDaysUsed == 0 { return String(localized: "Trial · \(left) days") }
+        return left == 1 ? String(localized: "Trial · \(left) day left") : String(localized: "Trial · \(left) days left")
     }
 
     /// Each action closes the popover first.

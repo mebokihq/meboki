@@ -46,7 +46,7 @@ final class ToastPanel {
 
     init() {
         hosted = HostedPanel(ToastRoot(content: nil, appear: appear), canBecomeKey: false)
-        hosted.panel.setAccessibilityLabel("Meboki message")
+        hosted.panel.setAccessibilityLabel(String(localized: "Meboki message"))
     }
 
     var isVisible: Bool { panel.isVisible }

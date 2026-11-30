@@ -66,7 +66,7 @@ final class ServerManager {
         startedAt = Date()
         startWatching()
         guard let exe = Self.executable, FileManager.default.isExecutableFile(atPath: exe.path) else {
-            state = .failed("llama-server not found in the app bundle")
+            state = .failed(String(localized: "llama-server not found in the app bundle"))
             return
         }
         killOrphans(exe)
@@ -92,13 +92,13 @@ final class ServerManager {
             Task { @MainActor in
                 guard let self, self.process === proc else { return }
                 self.process = nil
-                if !self.stopping { self.state = .failed("Model server exited (code \(proc.terminationStatus)). See log.") }
+                if !self.stopping { self.state = .failed(String(localized: "Model server exited (code \(Int(proc.terminationStatus))). See log.")) }
             }
         }
         do {
             try p.run()
         } catch {
-            state = .failed("Couldn't start llama-server: \(error.localizedDescription)")
+            state = .failed(String(localized: "Couldn't start llama-server: \(error.localizedDescription)"))
             return
         }
         process = p
@@ -121,7 +121,7 @@ final class ServerManager {
                 // Polled often: the load itself takes 1.5–5 s, so a 0.5 s step added up to 0.5 s.
                 try? await Task.sleep(for: .milliseconds(100))
             }
-            if self.process === p { self.state = .failed("Model server didn't become ready. See log.") }
+            if self.process === p { self.state = .failed(String(localized: "Model server didn't become ready. See log.")) }
         }
     }
 

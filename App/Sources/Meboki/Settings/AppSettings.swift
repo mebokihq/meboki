@@ -7,9 +7,9 @@ enum PopupStyle: String, CaseIterable {
 
     var title: String {
         switch self {
-        case .card: "Glass Card"
-        case .bubble: "Anchored Bubble"
-        case .island: "Island HUD"
+        case .card: String(localized: "Glass Card")
+        case .bubble: String(localized: "Anchored Bubble")
+        case .island: String(localized: "Island HUD")
         }
     }
 }
@@ -20,9 +20,9 @@ enum PopupStyle: String, CaseIterable {
 extension CheckLevel {
     var title: String {
         switch self {
-        case .spelling: "Spelling"
-        case .grammar: "Grammar"
-        case .full: "Full"
+        case .spelling: String(localized: "Spelling")
+        case .grammar: String(localized: "Grammar")
+        case .full: String(localized: "Full")
         }
     }
 }
@@ -34,10 +34,10 @@ enum IdleUnload: Int, CaseIterable {
 
     var title: String {
         switch self {
-        case .five: "5 min"
-        case .fifteen: "15 min"
-        case .hour: "1 hour"
-        case .never: "Never"
+        case .five: String(localized: "5 min")
+        case .fifteen: String(localized: "15 min")
+        case .hour: String(localized: "1 hour")
+        case .never: String(localized: "Never")
         }
     }
 
@@ -418,7 +418,7 @@ final class AppSettings: ObservableObject {
     /// Why an app is skipped by default (Settings › Apps caption), or nil for an app that isn't.
     func skipReason(_ bundleID: String) -> String? {
         if let c = AppRules.category(of: bundleID) { return c.title }
-        return codeLearning.isLearned(bundleID) ? "Looks like a code editor" : nil
+        return codeLearning.isLearned(bundleID) ? String(localized: "Looks like a code editor") : nil
     }
 
     /// One field's verdict from the automatic check, for learned Manual. Counted only for apps that aren't on

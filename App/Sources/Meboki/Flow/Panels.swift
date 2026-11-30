@@ -209,19 +209,19 @@ final class Announcer {
     static func fixText(category: FixCategory, swap: FixSwap, position: Int, pending: Int) -> String {
         let change: String
         if swap.new.isEmpty {
-            change = "remove \(swap.old)"
+            change = String(localized: "remove \(swap.old)")
         } else if swap.old.isEmpty {
-            change = "add \(swap.new)"
+            change = String(localized: "add \(swap.new)")
         } else {
-            change = "\(swap.old) to \(swap.new)"
+            change = String(localized: "\(swap.old) to \(swap.new)")
         }
-        return "\(category.title): \(change). \(position) of \(pending)."
+        return String(localized: "\(category.title): \(change). \(position) of \(pending).")
     }
 
     /// A toast or island message: "No mistakes found." or "5 fixes applied · 1 kept. Command Z undoes".
     static func messageText(title: String, detail: String?) -> String {
         guard let detail, !detail.isEmpty else { return title }
-        let spokenDetail = detail.replacingOccurrences(of: "⌘Z", with: "Command Z")
+        let spokenDetail = detail.replacingOccurrences(of: "⌘Z", with: String(localized: "Command Z"))
         return title + (title.hasSuffix(".") ? " " : ". ") + spokenDetail
     }
 

@@ -62,32 +62,32 @@ enum AppleIntelligence {
     /// The short status of the built-in row (design_code.md §8.3).
     static func statusText(_ a: AppleModelAvailability, inUse: Bool) -> String {
         switch a {
-        case .available: inUse ? "In use" : "Built in · no download"
-        case .notEnabled: "Turn on Apple Intelligence in System Settings"
-        case .modelNotReady: "macOS is still preparing the model"
-        case .deviceNotEligible: "Not supported on this Mac"
-        case .osTooOld: "Needs macOS 26"
+        case .available: inUse ? String(localized: "In use") : String(localized: "Built in · no download")
+        case .notEnabled: String(localized: "Turn on Apple Intelligence in System Settings")
+        case .modelNotReady: String(localized: "macOS is still preparing the model")
+        case .deviceNotEligible: String(localized: "Not supported on this Mac")
+        case .osTooOld: String(localized: "Needs macOS 26")
         }
     }
 
     /// A toast or status line for a check that can't run on Apple's model.
     static func notReadyTitle(_ a: AppleModelAvailability) -> String {
         switch a {
-        case .available, .osTooOld: "Apple Intelligence needs macOS 26."
-        case .notEnabled: "Apple Intelligence is off."
-        case .modelNotReady: "Apple Intelligence is still getting ready."
-        case .deviceNotEligible: "Apple Intelligence isn't supported on this Mac."
+        case .available, .osTooOld: String(localized: "Apple Intelligence needs macOS 26.")
+        case .notEnabled: String(localized: "Apple Intelligence is off.")
+        case .modelNotReady: String(localized: "Apple Intelligence is still getting ready.")
+        case .deviceNotEligible: String(localized: "Apple Intelligence isn't supported on this Mac.")
         }
     }
 
     /// One short status line ("Apple Intelligence is off") for the popover and the right-click menu.
     static func shortStatus(_ a: AppleModelAvailability) -> String {
         switch a {
-        case .available: "Ready"
-        case .notEnabled: "Apple Intelligence is off"
-        case .modelNotReady: "Apple Intelligence is getting ready"
-        case .deviceNotEligible: "Apple Intelligence not supported here"
-        case .osTooOld: "Apple Intelligence needs macOS 26"
+        case .available: String(localized: "Ready")
+        case .notEnabled: String(localized: "Apple Intelligence is off")
+        case .modelNotReady: String(localized: "Apple Intelligence is getting ready")
+        case .deviceNotEligible: String(localized: "Apple Intelligence not supported here")
+        case .osTooOld: String(localized: "Apple Intelligence needs macOS 26")
         }
     }
 }

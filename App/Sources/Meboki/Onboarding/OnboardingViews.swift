@@ -251,14 +251,14 @@ private struct WelcomePage: View {
                 .lineSpacing(3)
                 .padding(.top, 8)
             VStack(alignment: .leading, spacing: 16) {
-                feature("text.badge.checkmark", 0x0A84FF, "Underlines in any app",
-                        "Mail, Notes, Slack, browsers and more. Click an underline to see the fix.")
-                feature("keyboard", 0xFF375F, "One shortcut",
-                        "Press \(AppSettings.shared.hotkey.display) to check the field you're typing in, or just the selected text.")
-                feature("lock.shield", 0x30B850, "Private by design",
+                feature("text.badge.checkmark", 0x0A84FF, String(localized: "Underlines in any app"),
+                        String(localized: "Mail, Notes, Slack, browsers and more. Click an underline to see the fix."))
+                feature("keyboard", 0xFF375F, String(localized: "One shortcut"),
+                        String(localized: "Press \(AppSettings.shared.hotkey.display) to check the field you're typing in, or just the selected text."))
+                feature("lock.shield", 0x30B850, String(localized: "Private by design"),
                         appleModel.isAvailable
-                            ? "Apple Intelligence or an open model checks your text on this Mac. No account, no tracking."
-                            : "An open model checks your text on this Mac. No account, no tracking.")
+                            ? String(localized: "Apple Intelligence or an open model checks your text on this Mac. No account, no tracking.")
+                            : String(localized: "An open model checks your text on this Mac. No account, no tracking."))
             }
             .frame(maxWidth: 440, alignment: .leading)
             .padding(.top, 34)
@@ -293,17 +293,17 @@ private struct AccessPage: View {
 
     var body: some View {
         PageBody {
-            PageHeader(symbol: "accessibility", color: 0x0A84FF, title: "Allow Accessibility access",
-                       subtitle: "Meboki reads the text field you're typing in and writes the fixes you accept back into it. macOS asks you to allow this once.")
+            PageHeader(symbol: "accessibility", color: 0x0A84FF, title: String(localized: "Allow Accessibility access"),
+                       subtitle: String(localized: "Meboki reads the text field you're typing in and writes the fixes you accept back into it. macOS asks you to allow this once."))
             HStack(alignment: .top, spacing: 24) {
                 VStack(alignment: .leading, spacing: 13) {
-                    NumberedStep(number: 1, text: "Click Open System Settings.", done: model.askedForAccess || model.trusted)
-                    NumberedStep(number: 2, text: "Turn on Meboki in the Accessibility list. macOS may ask for your password.",
+                    NumberedStep(number: 1, text: String(localized: "Click Open System Settings."), done: model.askedForAccess || model.trusted)
+                    NumberedStep(number: 2, text: String(localized: "Turn on Meboki in the Accessibility list. macOS may ask for your password."),
                                  done: model.trusted)
-                    NumberedStep(number: 3, text: "Come back here. This page updates by itself.", done: model.trusted)
+                    NumberedStep(number: 3, text: String(localized: "Come back here. This page updates by itself."), done: model.trusted)
                     Group {
                         if model.trusted {
-                            StatusLine(kind: .ok, text: "Access allowed")
+                            StatusLine(kind: .ok, text: String(localized: "Access allowed"))
                         } else {
                             VStack(alignment: .leading, spacing: 10) {
                                 Button { model.actions.openAccessibility() } label: {
@@ -311,7 +311,7 @@ private struct AccessPage: View {
                                 }
                                 .buttonStyle(.dsPrimary)
                                 .fixedSize()
-                                if model.askedForAccess { StatusLine(kind: .waiting, text: "Waiting for access…") }
+                                if model.askedForAccess { StatusLine(kind: .waiting, text: String(localized: "Waiting for access…")) }
                             }
                         }
                     }
@@ -366,7 +366,7 @@ private struct SettingsMock: View {
             .padding(.bottom, 8)
             VStack(spacing: 0) {
                 row(icon: AnyView(Image(systemName: "app.dashed").font(.system(size: 15)).foregroundStyle(DS.textTertiary)),
-                    name: "Other app", on: true, highlight: false)
+                    name: String(localized: "Other app"), on: true, highlight: false)
                 DSSeparator()
                 row(icon: AnyView(AppIconView(size: 18)), name: "Meboki", on: trusted, highlight: !trusted)
             }
@@ -384,8 +384,8 @@ private struct SettingsMock: View {
         .overlay(shape.strokeBorder(DS.separator, lineWidth: 0.5))
         .shadow(color: .black.opacity(0.08), radius: 8, x: 0, y: 4)
         .accessibilityElement()
-        .accessibilityLabel(trusted ? "Meboki is turned on in the Accessibility list"
-                            : "Turn on the switch next to Meboki in the Accessibility list")
+        .accessibilityLabel(trusted ? String(localized: "Meboki is turned on in the Accessibility list")
+                            : String(localized: "Turn on the switch next to Meboki in the Accessibility list"))
         .onAppear {
             guard !DS.Motion.reduceMotion else { return }
             withAnimation(DS.Motion.menuPulse.speed(0.5)) { pulse = true }
@@ -434,10 +434,10 @@ private struct ModelPage: View {
 
     var body: some View {
         PageBody {
-            PageHeader(symbol: "cpu", color: 0xAF52DE, title: "Choose the writing model",
+            PageHeader(symbol: "cpu", color: 0xAF52DE, title: String(localized: "Choose the writing model"),
                        subtitle: showsApple
-                           ? "Apple Intelligence is built into macOS and works right away. Or download an open model that runs on this Mac; after that, checks work offline."
-                           : "Meboki checks your text with an open model that runs on this Mac. It downloads once; after that, checks work offline.")
+                           ? String(localized: "Apple Intelligence is built into macOS and works right away. Or download an open model that runs on this Mac; after that, checks work offline.")
+                           : String(localized: "Meboki checks your text with an open model that runs on this Mac. It downloads once; after that, checks work offline."))
             VStack(spacing: 10) {
                 if showsApple {
                     AppleCard(availability: model.appleModel, picked: pickedApple,
@@ -460,8 +460,7 @@ private struct ModelPage: View {
             }
             HStack(spacing: 6) {
                 Image(systemName: "memorychip")
-                Text("This Mac has \(Catalog.ramGB) GB of memory. "
-                     + "\(Catalog.appleRecommended(model.appleModel) ? AppleModel.displayName : Catalog.recommended.shortName) suits it best.")
+                Text(String(localized: "This Mac has \(Catalog.ramGB) GB of memory. \(Catalog.appleRecommended(model.appleModel) ? AppleModel.displayName : Catalog.recommended.shortName) suits it best."))
             }
             .font(DS.Font.caption)
             .foregroundStyle(DS.textSecondary)
@@ -470,7 +469,7 @@ private struct ModelPage: View {
             actionRow.padding(.top, 18)
             Spacer(minLength: 0)
             SettingsFootnote(symbol: "cloud",
-                             text: "Prefer a cloud model with your own OpenRouter or OpenAI key? Your text then leaves this Mac.") {
+                             text: String(localized: "Prefer a cloud model with your own OpenRouter or OpenAI key? Your text then leaves this Mac.")) {
                 Button("Set up in Settings") { model.actions.openSettings(.models) }.buttonStyle(.dsLink)
             }
         }
@@ -486,7 +485,7 @@ private struct ModelPage: View {
         if pickedApple {
             HStack(spacing: 12) {
                 if model.usingApple, model.appleModel.isAvailable {
-                    StatusLine(kind: .ok, text: "\(AppleModel.displayName) is ready · no download")
+                    StatusLine(kind: .ok, text: String(localized: "\(AppleModel.displayName) is ready · no download"))
                 } else if model.appleModel.isAvailable {
                     Button("Use \(AppleModel.displayName)") { model.actions.useApple() }.buttonStyle(.dsPrimary)
                 } else {
@@ -510,7 +509,7 @@ private struct ModelPage: View {
                 downloadProgress(m, written: w, total: t, paused: true)
                 Button("Resume") { model.actions.useModel(m) }.buttonStyle(.dsPrimary)
             case .verifying:
-                StatusLine(kind: .waiting, text: "Checking the file (SHA-256)…")
+                StatusLine(kind: .waiting, text: String(localized: "Checking the file (SHA-256)…"))
             case .failed(let message):
                 StatusLine(kind: .warning, text: message)
                 Spacer(minLength: 0)
@@ -521,15 +520,15 @@ private struct ModelPage: View {
                         StatusLine(kind: .ok, text: readyText(m))
                     } else {
                         if let cloud = model.cloudModelName {
-                            StatusLine(kind: .plain, text: "Checks use \(cloud) (cloud) now.")
+                            StatusLine(kind: .plain, text: String(localized: "Checks use \(cloud) (cloud) now."))
                         } else if model.usingApple {
-                            StatusLine(kind: .plain, text: "Checks use \(AppleModel.displayName) now.")
+                            StatusLine(kind: .plain, text: String(localized: "Checks use \(AppleModel.displayName) now."))
                         }
                         Button("Use \(m.shortName)") { model.actions.useModel(m) }.buttonStyle(.dsPrimary)
                     }
                 } else {
                     Button { model.actions.useModel(m) } label: {
-                        DSLabel("Download " + String(format: "%.1f GB", Double(m.bytes) / 1e9),
+                        DSLabel(String(localized: "Download") + " " + String(format: "%.1f GB", Double(m.bytes) / 1e9),
                                 systemImage: "arrow.down.to.line")
                     }
                     .buttonStyle(.dsPrimary)
@@ -545,17 +544,18 @@ private struct ModelPage: View {
 
     private func readyText(_ m: ModelInfo) -> String {
         switch model.engine {
-        case .loading: "\(m.shortName) is downloaded · loading…"
-        case .failed(let msg): "\(m.shortName) is downloaded, but it didn't start: \(msg)"
-        default: "\(m.shortName) is ready"
+        case .loading: String(localized: "\(m.shortName) is downloaded · loading…")
+        case .failed(let msg): String(localized: "\(m.shortName) is downloaded, but it didn't start: \(msg)")
+        default: String(localized: "\(m.shortName) is ready")
         }
     }
 
     private func downloadProgress(_ m: ModelInfo, written: Int64, total: Int64, paused: Bool) -> some View {
         VStack(alignment: .leading, spacing: 5) {
             DSMeter(value: total > 0 ? Double(written) / Double(total) : 0, height: 6)
-            Text((paused ? "Paused · " : "Downloading \(m.shortName) · ") + Self.progressText(written: written, total: total)
-                 + (paused ? "" : " · you can continue meanwhile"))
+            Text((paused ? String(localized: "Paused ·") + " " : String(localized: "Downloading \(m.shortName) ·") + " ")
+                 + Self.progressText(written: written, total: total)
+                 + (paused ? "" : " " + String(localized: "· you can continue meanwhile")))
                 .font(DS.Font.footnote)
                 .monospacedDigit()
                 .foregroundStyle(DS.textSecondary)
@@ -571,8 +571,8 @@ private struct ModelPage: View {
     @ViewBuilder private func diskLine(_ m: ModelInfo) -> some View {
         if let free = ModelStore.freeSpace {
             let ok = free >= m.bytes + ModelStore.spaceMargin
-            Text(ok ? String(format: "%.0f GB free on this Mac", Double(free) / 1e9)
-                    : String(format: "Not enough space: %.1f GB free, needs %.1f GB", Double(free) / 1e9,
+            Text(ok ? String(format: String(localized: "%.0f GB free on this Mac"), Double(free) / 1e9)
+                    : String(format: String(localized: "Not enough space: %.1f GB free, needs %.1f GB"), Double(free) / 1e9,
                              Double(m.bytes + ModelStore.spaceMargin) / 1e9))
                 .font(DS.Font.caption)
                 .foregroundStyle(ok ? DS.textSecondary : DS.catSpelling)
@@ -582,7 +582,7 @@ private struct ModelPage: View {
     /// "53% · 1.51 of 2.84 GB".
     static func progressText(written: Int64, total: Int64) -> String {
         let pct = total > 0 ? Int((Double(written) / Double(total) * 100).rounded(.down)) : 0
-        return "\(pct)% · " + String(format: "%.2f of %.2f GB", Double(written) / 1e9, Double(total) / 1e9)
+        return "\(pct)% · " + String(format: String(localized: "%.2f of %.2f GB"), Double(written) / 1e9, Double(total) / 1e9)
     }
 }
 
@@ -627,16 +627,16 @@ private struct ModelCard: View {
         }
         .buttonStyle(.plain)
         .onHover { hovering = $0 }
-        .accessibilityLabel(info.shortName + (recommended ? ", recommended" : ""))
+        .accessibilityLabel(info.shortName + (recommended ? String(localized: ", recommended") : ""))
         .accessibilityValue(detail)
         .accessibilityAddTraits(picked ? [.isButton, .isSelected] : .isButton)
     }
 
     private var detail: String {
-        return "\(info.tagline) · fixed \(info.errorsFixed) of 45 test mistakes · "
-            + String(format: "%.1f s per paragraph · uses %g GB of memory", info.paragraphSeconds,
+        return String(localized: "\(info.tagline) · fixed \(info.errorsFixed) of 45 test mistakes ·") + " "
+            + String(format: String(localized: "%.1f s per paragraph · uses %g GB of memory"), info.paragraphSeconds,
                      (info.peakMemoryGB * 10).rounded() / 10)
-            + " · for Macs with \(info.recommendedMinRAMGB) GB+"
+            + " " + String(localized: "· for Macs with \(info.recommendedMinRAMGB) GB+")
     }
 }
 
@@ -688,7 +688,7 @@ private struct AppleCard: View {
         .buttonStyle(.plain)
         .disabled(!enabled)
         .onHover { hovering = $0 }
-        .accessibilityLabel(AppleModel.displayName + (recommended ? ", recommended" : ""))
+        .accessibilityLabel(AppleModel.displayName + (recommended ? String(localized: ", recommended") : ""))
         .accessibilityValue(detail)
         .accessibilityAddTraits(picked && enabled ? [.isButton, .isSelected] : .isButton)
     }
@@ -696,12 +696,12 @@ private struct AppleCard: View {
     private var detail: String {
         switch availability {
         case .available:
-            "Built into macOS · no download · fixed \(AppleModel.errorsFixed) of 45 test mistakes · "
-                + String(format: "%.1f s per paragraph · no extra memory", AppleModel.paragraphSeconds)
-        case .notEnabled: "Turn on Apple Intelligence in System Settings to use it here, with no download."
-        case .modelNotReady: "macOS is still preparing the model. It can be picked once it's ready."
-        case .deviceNotEligible: "Not supported on this Mac."
-        case .osTooOld: "Needs macOS 26."
+            String(localized: "Built into macOS · no download · fixed \(AppleModel.errorsFixed) of 45 test mistakes ·") + " "
+                + String(format: String(localized: "%.1f s per paragraph · no extra memory"), AppleModel.paragraphSeconds)
+        case .notEnabled: String(localized: "Turn on Apple Intelligence in System Settings to use it here, with no download.")
+        case .modelNotReady: String(localized: "macOS is still preparing the model. It can be picked once it's ready.")
+        case .deviceNotEligible: String(localized: "Not supported on this Mac.")
+        case .osTooOld: String(localized: "Needs macOS 26.")
         }
     }
 }
@@ -716,8 +716,8 @@ private struct TryPage: View {
 
     var body: some View {
         PageBody {
-            PageHeader(symbol: "text.badge.checkmark", color: 0xFF375F, title: "Try it",
-                       subtitle: "Check the sample below, or type a sentence of your own.")
+            PageHeader(symbol: "text.badge.checkmark", color: 0xFF375F, title: String(localized: "Try it"),
+                       subtitle: String(localized: "Check the sample below, or type a sentence of your own."))
             editor
             HStack(spacing: 12) {
                 Button { check() } label: { DSLabel("Check", systemImage: "checkmark") }
@@ -764,22 +764,22 @@ private struct TryPage: View {
         switch model.engine {
         case .ready(let name, let cloud):
             if model.tryState == .checking {
-                StatusLine(kind: .waiting, text: "Checking with \(name)…")
+                StatusLine(kind: .waiting, text: String(localized: "Checking with \(name)…"))
             } else {
-                PrivacyLine(text: cloud ? "Sent to \(name) (cloud)" : "On this Mac · \(name)",
+                PrivacyLine(text: cloud ? String(localized: "Sent to \(name) (cloud)") : String(localized: "On this Mac · \(name)"),
                             symbol: cloud ? "cloud" : "lock")
             }
         case .loading(let name):
-            StatusLine(kind: .waiting, text: "Loading \(name)…")
+            StatusLine(kind: .waiting, text: String(localized: "Loading \(name)…"))
         case .downloading(let name, let f):
-            StatusLine(kind: .waiting, text: "Downloading \(name) · \(Int(f * 100))%. Check works when it's done.")
+            StatusLine(kind: .waiting, text: String(localized: "Downloading \(name) · \(Int(f * 100))%. Check works when it's done."))
         case .needsModel:
             HStack(spacing: 8) {
-                StatusLine(kind: .warning, text: "No model yet.")
+                StatusLine(kind: .warning, text: String(localized: "No model yet."))
                 Button("Choose one") { model.go(.model) }.buttonStyle(.dsLinkStrong)
             }
         case .failed(let msg):
-            StatusLine(kind: .warning, text: "The model didn't start: \(msg)")
+            StatusLine(kind: .warning, text: String(localized: "The model didn't start: \(msg)"))
         case .unavailable(let msg):
             HStack(spacing: 8) {
                 StatusLine(kind: .warning, text: msg)
@@ -793,10 +793,10 @@ private struct TryPage: View {
         case .idle, .checking:
             EmptyView()
         case .failed(let msg):
-            StatusLine(kind: .warning, text: "Check failed: \(msg)")
+            StatusLine(kind: .warning, text: String(localized: "Check failed: \(msg)"))
         case .done(let text, let edits, let seconds):
             if edits.isEmpty {
-                StatusLine(kind: .ok, text: "No mistakes found · " + String(format: "%.1f s", seconds))
+                StatusLine(kind: .ok, text: String(localized: "No mistakes found ·") + " " + String(format: "%.1f s", seconds))
             } else {
                 Box(padding: 12) {
                     VStack(alignment: .leading, spacing: 9) {
@@ -805,14 +805,21 @@ private struct TryPage: View {
                             .lineSpacing(3)
                             .fixedSize(horizontal: false, vertical: true)
                         FlowChips(edits: edits, text: text)
-                        Text("\(edits.count) fix\(edits.count == 1 ? "" : "es") in " + String(format: "%.1f s", seconds)
-                             + ". In other apps these show as underlines; click one to apply it.")
+                        Text(Self.resultLine(count: edits.count, seconds: seconds))
                             .font(DS.Font.caption)
                             .foregroundStyle(DS.textSecondary)
                     }
                 }
             }
         }
+    }
+
+    /// "2 fixes in 1.4 s. In other apps …", one string per form for translators.
+    static func resultLine(count: Int, seconds: Double) -> String {
+        let secs = String(format: "%.1f", seconds)
+        return count == 1
+            ? String(localized: "\(count) fix in \(secs) s. In other apps these show as underlines; click one to apply it.")
+            : String(localized: "\(count) fixes in \(secs) s. In other apps these show as underlines; click one to apply it.")
     }
 
     private func check() {
@@ -930,8 +937,8 @@ private struct PopupStylePage: View {
 
     var body: some View {
         PageBody {
-            PageHeader(symbol: "rectangle.on.rectangle", color: 0xFF9F0A, title: "Choose how fixes appear",
-                       subtitle: "Pick a style to see it in action. You can change it any time in Settings › General.")
+            PageHeader(symbol: "rectangle.on.rectangle", color: 0xFF9F0A, title: String(localized: "Choose how fixes appear"),
+                       subtitle: String(localized: "Pick a style to see it in action. You can change it any time in Settings › General."))
             PopupPreview(style: gate.locked ? .card : settings.popupStyle, reasons: settings.explainFixes)
                 .dsShadow(DS.windowShadow)
             HStack(spacing: 10) {
@@ -963,9 +970,9 @@ private struct StyleChoice: View {
 
     private var subtitle: String {
         switch style {
-        case .card: "Opens when you click an underline"
-        case .bubble: "Small card pointing at the word"
-        case .island: "Appears under the menu bar by itself"
+        case .card: String(localized: "Opens when you click an underline")
+        case .bubble: String(localized: "Small card pointing at the word")
+        case .island: String(localized: "Appears under the menu bar by itself")
         }
     }
 
@@ -996,7 +1003,7 @@ private struct StyleChoice: View {
         }
         .buttonStyle(.plain)
         .onHover { hovering = $0 }
-        .accessibilityLabel(locked ? "\(style.title), needs a licence" : style.title)
+        .accessibilityLabel(locked ? String(localized: "\(style.title), needs a licence") : style.title)
         .accessibilityHint(subtitle)
         .accessibilityAddTraits(selected ? [.isButton, .isSelected] : .isButton)
     }
@@ -1011,8 +1018,8 @@ private struct DonePage: View {
 
     var body: some View {
         PageBody {
-            PageHeader(symbol: "checkmark", color: 0x30B850, title: "You're all set",
-                       subtitle: "Meboki lives in the menu bar. Click its icon for status and quick switches; right-click it for more.")
+            PageHeader(symbol: "checkmark", color: 0x30B850, title: String(localized: "You're all set"),
+                       subtitle: String(localized: "Meboki lives in the menu bar. Click its icon for status and quick switches; right-click it for more."))
             if !missing.isEmpty {
                 Box(padding: 0) {
                     VStack(spacing: 0) {
@@ -1028,17 +1035,17 @@ private struct DonePage: View {
                 VStack(spacing: 0) {
                     SettingsRow("Underline mistakes as I type",
                                 subtitle: "Checks text areas after you pause typing (models on this Mac)") {
-                        SettingsSwitch(isOn: $settings.underlineAsYouType, label: "Underline mistakes as I type")
+                        SettingsSwitch(isOn: $settings.underlineAsYouType, label: String(localized: "Underline mistakes as I type"))
                             .licenceLocked(.automaticCheck)
                     }
                     SettingsDivider()
                     SettingsRow("Launch at login", subtitle: "Start Meboki when you log in") {
-                        SettingsSwitch(isOn: launchBinding, label: "Launch at login")
+                        SettingsSwitch(isOn: launchBinding, label: String(localized: "Launch at login"))
                     }
                     // Official builds only. On from the start, so it is said here, before the first check.
                     if updates.isEnabled {
                         SettingsDivider()
-                        SettingsRow(UpdateText.automaticChecks, subtitle: "Once a day. Nothing about you is sent") {
+                        SettingsRow(UpdateText.automaticChecks, subtitle: String(localized: "Once a day. Nothing about you is sent")) {
                             SettingsSwitch(isOn: $updates.automaticChecks, label: UpdateText.automaticChecks)
                         }
                     }
@@ -1046,7 +1053,7 @@ private struct DonePage: View {
             }
             licenceCard.padding(.top, 14)
             Spacer(minLength: 0)
-            SettingsFootnote(symbol: "gearshape", text: "Everything else is in Settings: languages, apps, models and shortcuts.") {
+            SettingsFootnote(symbol: "gearshape", text: String(localized: "Everything else is in Settings: languages, apps, models and shortcuts.")) {
                 Button("Open Settings") { model.actions.openSettings(.general) }.buttonStyle(.dsLink)
             }
         }
@@ -1059,19 +1066,19 @@ private struct DonePage: View {
     @ViewBuilder private var licenceCard: some View {
         switch settings.entitlement {
         case .licensed(let info):
-            LicenceCard(symbol: "checkmark.seal.fill", tint: DS.ok, title: "Licensed to \(info.email)",
-                        text: "Everything is unlocked. Thank you.")
+            LicenceCard(symbol: "checkmark.seal.fill", tint: DS.ok, title: String(localized: "Licensed to \(info.email)"),
+                        text: String(localized: "Everything is unlocked. Thank you."))
         case .trial(let left):
             LicenceCard(symbol: "sparkles", tint: DS.brand,
-                        title: left >= 7 ? "Everything is unlocked for 7 days"
-                            : left <= 1 ? "Everything is unlocked · last trial day"
-                            : "Everything is unlocked · \(left) trial days left",
-                        text: "Only days you check text count. After that Meboki keeps working in free mode: \(hotkey) checks any field, with every model, for as long as you like. No account, no card.") {
+                        title: left >= 7 ? String(localized: "Everything is unlocked for 7 days")
+                            : left <= 1 ? String(localized: "Everything is unlocked · last trial day")
+                            : String(localized: "Everything is unlocked · \(left) trial days left"),
+                        text: String(localized: "Only days you check text count. After that Meboki keeps working in free mode: \(hotkey) checks any field, with every model, for as long as you like. No account, no card.")) {
                 Button("I have a licence key") { model.actions.openLicence() }.buttonStyle(.dsLink).padding(.leading, -6)
             }
         case .free:
-            LicenceCard(symbol: "lock.fill", tint: DS.textSecondary, title: "Free mode",
-                        text: "\(hotkey) checks any field, with every model. Underlines as you type and the bubble and island popups need a licence.") {
+            LicenceCard(symbol: "lock.fill", tint: DS.textSecondary, title: String(localized: "Free mode"),
+                        text: String(localized: "\(hotkey) checks any field, with every model. Underlines as you type and the bubble and island popups need a licence.")) {
                 Button("See Licence") { model.actions.openLicence() }.buttonStyle(.dsLink).padding(.leading, -6)
             }
         }
@@ -1087,14 +1094,14 @@ private struct DonePage: View {
         }
         switch model.engine {
         case .unavailable(let msg):
-            rows.append(AnyView(SettingsRow("\(AppleModel.displayName) can't check yet", subtitle: msg) {
+            rows.append(AnyView(SettingsRow(String(localized: "\(AppleModel.displayName) can't check yet"), subtitle: msg) {
                 Button("Choose…") { model.go(.model) }.buttonStyle(.ds(.primary, small: true))
             }))
         case .needsModel, .failed:
-            rows.append(AnyView(SettingsRow("No model yet",
+            rows.append(AnyView(SettingsRow(String(localized: "No model yet"),
                                             subtitle: model.appleModel == .osTooOld
-                                                ? "Checks need a downloaded model or a cloud key"
-                                                : "Checks need Apple Intelligence, a downloaded model or a cloud key") {
+                                                ? String(localized: "Checks need a downloaded model or a cloud key")
+                                                : String(localized: "Checks need Apple Intelligence, a downloaded model or a cloud key")) {
                 Button("Choose…") { model.go(.model) }.buttonStyle(.ds(.primary, small: true))
             }))
         default:

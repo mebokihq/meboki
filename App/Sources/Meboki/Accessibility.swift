@@ -28,16 +28,16 @@ enum AXError2: Error, LocalizedError {
 
     var errorDescription: String? {
         switch self {
-        case .notTrusted: "Meboki needs Accessibility permission (System Settings → Privacy & Security → Accessibility)."
-        case .noFocusedField: "No text field is focused. Click into a text field and try again."
-        case .secureField: "Password fields are never read."
-        case .secureInput: "Secure input is on (a password field, or an app such as Terminal with Secure Keyboard Entry). Meboki doesn't read text while it's on."
-        case .noText: "This field doesn't share its text with macOS."
-        case .appHidesText: "This app doesn't share its text with macOS, so Meboki can't check it here."
-        case .textChanged: "The text changed since it was checked. Run the check again."
-        case .writeFailed: "This app didn't accept the change, so nothing was replaced. Details: menu → Show Meboki Log."
-        case .brailleSupportOff: "Google Docs shares its text only with braille support on: in Docs, choose Tools → Accessibility and turn on screen reader and braille support."
-        case .editorHidesText: "This editor shares its text only with screen reader support on: set editor.accessibilitySupport to on in its settings."
+        case .notTrusted: String(localized: "Meboki needs Accessibility permission (System Settings → Privacy & Security → Accessibility).")
+        case .noFocusedField: String(localized: "No text field is focused. Click into a text field and try again.")
+        case .secureField: String(localized: "Password fields are never read.")
+        case .secureInput: String(localized: "Secure input is on (a password field, or an app such as Terminal with Secure Keyboard Entry). Meboki doesn't read text while it's on.")
+        case .noText: String(localized: "This field doesn't share its text with macOS.")
+        case .appHidesText: String(localized: "This app doesn't share its text with macOS, so Meboki can't check it here.")
+        case .textChanged: String(localized: "The text changed since it was checked. Run the check again.")
+        case .writeFailed: String(localized: "This app didn't accept the change, so nothing was replaced. Details: menu → Show Meboki Log.")
+        case .brailleSupportOff: String(localized: "Google Docs shares its text only with braille support on: in Docs, choose Tools → Accessibility and turn on screen reader and braille support.")
+        case .editorHidesText: String(localized: "This editor shares its text only with screen reader support on: set editor.accessibilitySupport to on in its settings.")
         }
     }
 }

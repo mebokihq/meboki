@@ -96,14 +96,14 @@ public enum AppleModelError: Error, Equatable, Sendable {
     public var message: String {
         switch self {
         case .unavailable(let a): AppleModel.unavailableMessage(a)
-        case .assetsUnavailable: "Apple Intelligence isn't available right now"
-        case .guardrail, .refusal: "Apple Intelligence declined this text"
-        case .unsupportedLanguage: "Apple Intelligence doesn't support this text's language"
-        case .contextOverflow: "The text is too long for Apple Intelligence"
-        case .rateLimited: "macOS is limiting Apple Intelligence requests right now. Try again in a moment"
-        case .concurrentRequests: "Apple Intelligence is busy with another request"
-        case .decodingFailure: "Apple Intelligence gave an unreadable answer"
-        case .other(let m): "Apple Intelligence failed: \(m)"
+        case .assetsUnavailable: String(localized: "Apple Intelligence isn't available right now")
+        case .guardrail, .refusal: String(localized: "Apple Intelligence declined this text")
+        case .unsupportedLanguage: String(localized: "Apple Intelligence doesn't support this text's language")
+        case .contextOverflow: String(localized: "The text is too long for Apple Intelligence")
+        case .rateLimited: String(localized: "macOS is limiting Apple Intelligence requests right now. Try again in a moment")
+        case .concurrentRequests: String(localized: "Apple Intelligence is busy with another request")
+        case .decodingFailure: String(localized: "Apple Intelligence gave an unreadable answer")
+        case .other(let m): String(localized: "Apple Intelligence failed: \(m)")
         }
     }
 }
@@ -142,11 +142,11 @@ public enum AppleModel {
 
     public static func unavailableMessage(_ a: AppleModelAvailability) -> String {
         switch a {
-        case .available: "Apple Intelligence is available"
-        case .notEnabled: "Apple Intelligence is off. Turn it on in System Settings › Apple Intelligence & Siri"
-        case .modelNotReady: "macOS is still preparing the Apple Intelligence model"
-        case .deviceNotEligible: "Apple Intelligence isn't supported on this Mac"
-        case .osTooOld: "Apple Intelligence needs macOS 26"
+        case .available: String(localized: "Apple Intelligence is available")
+        case .notEnabled: String(localized: "Apple Intelligence is off. Turn it on in System Settings › Apple Intelligence & Siri")
+        case .modelNotReady: String(localized: "macOS is still preparing the Apple Intelligence model")
+        case .deviceNotEligible: String(localized: "Apple Intelligence isn't supported on this Mac")
+        case .osTooOld: String(localized: "Apple Intelligence needs macOS 26")
         }
     }
 }
