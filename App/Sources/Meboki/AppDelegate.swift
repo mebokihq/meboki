@@ -346,6 +346,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         popup.onNext = { [weak self] in self?.moveCurrent(forward: true) }
         popup.onSelect = { [weak self] i in self?.jumpTo(i) }
         popup.onClose = { [weak self] in self?.closeCard() }
+        popup.onTyped = { [weak self] event in self?.typedWithCardOpen(event) }
         // The green update badge (§8.10 "Popup badge"): the review ends and the update window opens, as from
         // the menu.
         popup.onUpdate = { [weak self] in self?.showUpdate() }
@@ -2855,6 +2856,31 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             return
         }
         if s.list.appliedCount > 0 { finish() } else { cancel() }
+    }
+
+    /// A key the card or bubble doesn't use (typing, Backspace, ⌘Z) while it holds the keyboard: the popup closes
+    /// and the key goes on to the review's app, so a word can be fixed by hand without Esc first. With underlines
+    /// they stay (a live review follows the edit); in the fallback the review ends, as Esc would end it, without
+    /// moving the caret. The popup closes on the first key rather than staying key: a ⏎ typed for a new line would
+    /// otherwise be Apply all. After the close the app has the keyboard again, so later keys reach it directly.
+    private func typedWithCardOpen(_ event: NSEvent) {
+        guard let s = session else {
+            popup.hide()
+            return
+        }
+        if event.type == .keyDown {
+            Log.write("review: typing with the card open; card closed, key passed on")
+            if s.mode == .underlines {
+                closeCard("the user typed")
+            } else if s.list.appliedCount > 0 {
+                finish(placeCaret: false)
+            } else {
+                cancel()
+            }
+        }
+        event.cgEvent?.postToPid(s.snapshot.pid)
+        // A posted key doesn't reach the field watcher's key monitor: look for the edit here.
+        if event.type == .keyDown { scheduleValueCheck(after: 0.15) }
     }
 
     /// Esc on the island: end the session and clear the underlines (§5.6). After some fixes were applied, the

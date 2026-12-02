@@ -132,7 +132,8 @@ enum PanelGeometry {
 /// The review keys of a popup window (card, bubble or island, §5.4, §5.10): ⏎ apply all · ⇧⏎ apply this ·
 /// ⇥ ignore · ← ↑ previous · → ↓ next · Esc close. A local monitor, so it sees keys only while the popup is
 /// key. Keys with ⌃ or ⌥, and any other key, pass through, or go to `forward` when it is set (the island
-/// stays key through a review, so it hands typing and ⌘Z on to the target app).
+/// stays key through a review and hands typing and ⌘Z on to the target app; the card and bubble close on the
+/// first such key and hand it on).
 @MainActor
 final class PopupKeys {
     var onApplyAll: (() -> Void)?

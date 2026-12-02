@@ -17,6 +17,9 @@ final class PopupController {
     var onUpdate: (() -> Void)? { didSet { forEachKeys { $0.onUpdate = onUpdate } } }
     /// A click on a pending progress dot (card only; the bubble has no dots).
     var onSelect: ((Int) -> Void)? { didSet { forEachKeys { $0.onSelect = onSelect } } }
+    /// A key the popup doesn't use (typing, Backspace, ⌘Z), key-down or key-up: the receiver closes the popup
+    /// and passes the key on to the user's app.
+    var onTyped: ((NSEvent) -> Void)? { didSet { forEachKeys { $0.forward = onTyped } } }
 
     private let settings: AppSettings
     private let card = CardPanel()
