@@ -172,6 +172,7 @@
 "No mistakes found." = "Keine Fehler gefunden.";
 "Check failed: %@" = "Prüfung fehlgeschlagen: %@";
 "Details: menu › Show Meboki Log" = "Details: Menü › Meboki-Protokoll anzeigen";
+"Another app may be catching ⌘V, such as a clipboard manager" = "Eine andere App fängt vielleicht ⌘V ab, etwa ein Zwischenablage-Manager";
 "Checking paragraph %lld of %lld…" = "Prüfe Absatz %lld von %lld…";
 "%lld very long paragraph" = "%lld sehr langer Absatz";
 "%lld very long paragraphs" = "%lld sehr lange Absätze";

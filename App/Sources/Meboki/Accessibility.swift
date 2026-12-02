@@ -490,6 +490,7 @@ enum AX {
         // characters by itself; the identity for every other field).
         let read = { text(el).map(normalize) }
         let tag = "edit @\(range.location)+\(range.length) \(Log.pair(original, replacement))"
+        lastPasteBlocked = false
         guard let raw = text(el) else {
             Log.write("\(tag): can't read value")
             return false
@@ -550,13 +551,40 @@ enum AX {
             onUntouched()
             return false
         }
+        let ok: Bool
         if replacement.isEmpty {
             guard range.length > 0 else { return true }
             postKey(51)  // Delete removes the selected range
+            ok = waitForValue(el, timeout: 1.5, until: { applied($0.map(normalize)) })
         } else {
-            pasteNow(replacement)
+            // A second paste route runs only after a grace period with the field exactly as before (a slow app may
+            // still take the first paste), then with the field focused, in front, and the range selected and proven
+            // again. One paste changes the length by exactly this much; a second route must match it.
+            let expectedLength = bns.length - range.length + (replacement as NSString).length
+            let settle: () -> PasteSettle = {
+                guard waitForValue(el, timeout: 1.0, until: { $0.map(normalize) != before }) else { return .quiet }
+                return applied(read()) ? .landedLate : .changed
+            }
+            let readyForSecondTry: () -> Bool = {
+                guard read() == before else {
+                    Log.write("\(tag): the field changed after the first paste; no second try")
+                    return false
+                }
+                guard NSWorkspace.shared.frontmostApplication?.processIdentifier == pid else {
+                    Log.write("\(tag): another app came to the front after the paste (\(frontmostName())); no second try")
+                    return false
+                }
+                guard waitForFocus(el, pid: pid, timeout: 0.3, orHolders: focusHolders), select(el, range, in: raw) else {
+                    Log.write("\(tag): the field lost its focus or selection after the paste; no second try")
+                    return false
+                }
+                return true
+            }
+            ok = paste(replacement, pid: pid, tag: tag,
+                       landed: { waitForValue(el, timeout: 1.5, until: { applied($0.map(normalize)) }) },
+                       settle: settle, readyForSecondTry: readyForSecondTry,
+                       onePaste: { read().map { ($0 as NSString).length == expectedLength } ?? false })
         }
-        let ok = waitForValue(el, timeout: 1.5, until: { applied($0.map(normalize)) })
         if !replacement.isEmpty { Clipboard.shared.pasteSettled(ok) }
         let after = Log.snippet(read() ?? "<nil>", around: range)
         Log.write("\(tag): " + (ok ? "ok (paste fallback)" : "paste fallback failed: \(after)"))
@@ -585,6 +613,195 @@ enum AX {
     static func pasteNow(_ text: String) {
         Clipboard.shared.paste(text)
         postKey(9, flags: .maskCommand)  // 9 = V
+    }
+
+    /// The last `replace` pasted and neither ⌘V nor the app's Paste menu item reached the field (another app may
+    /// hold ⌘V as a global shortcut, such as a clipboard manager). Read by the apply's error message. Main thread.
+    nonisolated(unsafe) static var lastPasteBlocked = false
+
+    /// Pastes `text` over the proven selection and reports whether it showed up (`landed`). ⌘V goes first; when it
+    /// doesn't show up (another app holds ⌘V as a global shortcut: a clipboard manager's "paste from history"
+    /// takes the key before the app sees it), the app's own Paste menu item is pressed through Accessibility, which
+    /// no shortcut can catch. An app where only the menu worked uses the menu first from then on (`MenuPaste`), so
+    /// the wait for ⌘V is paid once.
+    ///
+    /// Never two pastes in one field: the second route runs only after `settle` saw the field stay exactly as before
+    /// for a grace period (a paste that shows up late counts as the first route's success) and `readyForSecondTry`
+    /// proved focus, front app and selection again; a menu press that timed out (the app may still run it) never
+    /// gets ⌘V after it; and a second route counts only when the text changed by exactly one paste (`onePaste`).
+    /// The key guard is touched before each slow step, so it never takes the apply for stuck (`KeyGuardPolicy`).
+    private static func paste(_ text: String, pid: pid_t, tag: String, landed: () -> Bool,
+                              settle: () -> PasteSettle, readyForSecondTry: () -> Bool,
+                              onePaste: () -> Bool) -> Bool {
+        func viaKeys() -> Bool {
+            KeyGuard.shared.touch()
+            pasteNow(text)
+            return landed()
+        }
+        func viaMenu() -> MenuPasteResult {
+            KeyGuard.shared.touch()
+            guard let item = MenuPaste.item(pid: pid) else {
+                Log.write("\(tag): no Paste menu item found in pid \(pid)")
+                return .noItem
+            }
+            KeyGuard.shared.touch()
+            Clipboard.shared.ensure(text)
+            AXUIElementSetMessagingTimeout(item, 1.0)
+            let start = Date()
+            let result = AXUIElementPerformAction(item, kAXPressAction as CFString)
+            let ms = Int(Date().timeIntervalSince(start) * 1000)
+            Log.write("\(tag): pressed the app's Paste menu item (\(ms) ms\(result == .success ? "" : ", AX error \(result.rawValue)"))")
+            KeyGuard.shared.touch()
+            if landed() { return .landed }
+            return result == .cannotComplete ? .mayLandLate : .failed
+        }
+        /// After a route that didn't show up in time. `late`: it showed up during the grace period after all.
+        func mayTrySecond(late: inout Bool) -> Bool {
+            KeyGuard.shared.touch()
+            switch settle() {
+            case .landedLate:
+                Log.write("\(tag): the paste showed up late; no second try")
+                late = true
+                return false
+            case .changed:
+                Log.write("\(tag): the field changed after the paste; no second try")
+                return false
+            case .quiet:
+                KeyGuard.shared.touch()
+                return readyForSecondTry()
+            }
+        }
+        func secondCounts(_ route: String) -> Bool {
+            guard onePaste() else {
+                Log.write("\(tag): the \(route) paste showed up, but the text changed by more than one paste; reported as failed")
+                return false
+            }
+            return true
+        }
+
+        var late = false
+        if MenuPaste.prefersMenu(pid: pid) {
+            switch viaMenu() {
+            case .landed:
+                return true
+            case .mayLandLate:
+                Log.write("\(tag): the menu press timed out and may still run; no ⌘V after it")
+                return false
+            case .failed, .noItem:
+                break
+            }
+            guard mayTrySecond(late: &late) else { return late }
+            guard viaKeys() else {
+                lastPasteBlocked = true
+                return false
+            }
+            guard secondCounts("⌘V") else { return false }
+            MenuPaste.forget(pid: pid)
+            Log.write("\(tag): ⌘V worked again in pid \(pid); later pastes there send ⌘V first")
+            return true
+        }
+
+        if viaKeys() { return true }
+        Log.write("\(tag): ⌘V didn't show up in the field; trying the app's Paste menu item after a grace period")
+        guard mayTrySecond(late: &late) else { return late }
+        guard viaMenu() == .landed else {
+            lastPasteBlocked = true
+            return false
+        }
+        guard secondCounts("menu") else { return false }
+        MenuPaste.learn(pid: pid)
+        Log.write("\(tag): ok through the Paste menu item; another app may hold ⌘V. Later pastes in pid \(pid) use the menu first")
+        return true
+    }
+
+    enum PasteSettle { case quiet, landedLate, changed }
+    private enum MenuPasteResult { case landed, failed, mayLandLate, noItem }
+
+    private static func frontmostName() -> String {
+        NSWorkspace.shared.frontmostApplication.map { $0.bundleIdentifier ?? $0.localizedName ?? "pid \($0.processIdentifier)" } ?? "none"
+    }
+}
+
+/// The app's own Paste menu item (the item whose shortcut is ⌘V with no other modifier, so any interface language
+/// works), pressed through Accessibility when ⌘V doesn't reach the field. Apps where only the menu worked are
+/// remembered while Meboki runs and use it first; a process that quits is forgotten.
+enum MenuPaste {
+    private static let lock = NSLock()
+    nonisolated(unsafe) private static var items: [pid_t: AXUIElement] = [:]
+    nonisolated(unsafe) private static var menuFirst: Set<pid_t> = []
+    nonisolated(unsafe) private static var observer: NSObjectProtocol?
+
+    static func prefersMenu(pid: pid_t) -> Bool {
+        lock.lock()
+        defer { lock.unlock() }
+        return menuFirst.contains(pid)
+    }
+
+    static func learn(pid: pid_t) {
+        lock.lock()
+        menuFirst.insert(pid)
+        lock.unlock()
+        watchQuits()
+    }
+
+    static func forget(pid: pid_t) {
+        lock.lock()
+        menuFirst.remove(pid)
+        lock.unlock()
+    }
+
+    /// The Paste item, cached per process and checked again before use (apps rebuild their menus).
+    static func item(pid: pid_t) -> AXUIElement? {
+        lock.lock()
+        let cached = items[pid]
+        lock.unlock()
+        if let cached, isPaste(cached) { return cached }
+        guard let found = find(pid: pid) else { return nil }
+        lock.lock()
+        items[pid] = found
+        lock.unlock()
+        watchQuits()
+        return found
+    }
+
+    private static func find(pid: pid_t) -> AXUIElement? {
+        let app = AXUIElementCreateApplication(pid)
+        AXUIElementSetMessagingTimeout(app, 1.0)  // a hung app costs a second per call, not the default six
+        guard let barRef = AX.copy(app, kAXMenuBarAttribute), CFGetTypeID(barRef) == AXUIElementGetTypeID() else { return nil }
+        let bar = barRef as! AXUIElement
+        // Menu bar items → their menu → the menu's items. The Edit menu usually comes second or third.
+        for top in children(bar) {
+            KeyGuard.shared.touch()  // a big menu bar takes a while; the apply is alive
+            for menu in children(top) {
+                for item in children(menu) where isPaste(item) { return item }
+            }
+        }
+        return nil
+    }
+
+    /// ⌘V with no other modifier (`AXMenuItemCmdModifiers` 0 = ⌘ alone): Paste, never "Paste and Match Style".
+    private static func isPaste(_ item: AXUIElement) -> Bool {
+        guard AX.string(item, kAXMenuItemCmdCharAttribute)?.uppercased() == "V" else { return false }
+        let mods = (AX.copy(item, kAXMenuItemCmdModifiersAttribute) as? NSNumber)?.intValue ?? 0
+        return mods == 0
+    }
+
+    private static func children(_ el: AXUIElement) -> [AXUIElement] {
+        AX.copy(el, kAXChildrenAttribute) as? [AXUIElement] ?? []
+    }
+
+    private static func watchQuits() {
+        lock.lock()
+        defer { lock.unlock() }
+        guard observer == nil else { return }
+        observer = NSWorkspace.shared.notificationCenter.addObserver(
+            forName: NSWorkspace.didTerminateApplicationNotification, object: nil, queue: nil) { note in
+            guard let app = note.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication else { return }
+            lock.lock()
+            items[app.processIdentifier] = nil
+            menuFirst.remove(app.processIdentifier)
+            lock.unlock()
+        }
     }
 }
 
@@ -684,6 +901,13 @@ final class Clipboard {
         for m in Self.markers { item.setData(Data(), forType: m) }
         pb.writeObjects([item])
         lease.didPaste(changeCount: pb.changeCount)
+    }
+
+    /// Makes sure the clipboard holds `text` for a second paste route: it stays as is while it still holds Meboki's
+    /// last paste, else it is put on again (whatever another app put there since counts as the user's).
+    func ensure(_ text: String) {
+        if lease.ours == pb.changeCount, pb.string(forType: .string) == text { return }
+        paste(text)
     }
 
     /// Whether the field showed the last paste in time (a paste that didn't waits longer before the restore).

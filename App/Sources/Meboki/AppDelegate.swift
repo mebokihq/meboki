@@ -3041,7 +3041,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             session = s
             popup.hide()
             endSession(placeCaret: false)
-            toast(.error, title, detail: String(localized: "Details: menu › Show Meboki Log"), near: frame)
+            // Neither ⌘V nor the app's Paste menu item reached the field: name the likely cause.
+            let detail = AX.lastPasteBlocked
+                ? String(localized: "Another app may be catching ⌘V, such as a clipboard manager")
+                : String(localized: "Details: menu › Show Meboki Log")
+            toast(.error, title, detail: detail, near: frame)
             return false
         }
         return true
