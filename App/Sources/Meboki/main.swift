@@ -83,6 +83,7 @@ MainActor.assumeIsolated {
         return
     }
     #endif
+    SingleInstance.takeOver()  // a copy still running (app replaced on disk while open) quits first
     LegacyMigration.run()  // before AppDelegate reads settings, models or logs
     let delegate = AppDelegate()
     app.delegate = delegate

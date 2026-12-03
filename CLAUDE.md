@@ -124,6 +124,7 @@ App/Sources/Meboki/             menu-bar app (AppKit + SwiftUI), target "Meboki"
   AppleIntelligence.swift       Apple's built-in model in the app: availability (+ DEBUG override), corrector, System Settings link, status texts
   ServerManager.swift           bundled llama-server child process (127.0.0.1, random port, /health)
   HotKey.swift                  Carbon RegisterEventHotKey
+  SingleInstance.swift          at launch, quits any other running copy (app replaced on disk while open → Launch Services starts a second one); the copy launched last wins
   LegacyMigration.swift         one-time move of settings (dev.local.meboki, dev.local.proofreader) and of models, logs from pre-rename builds
 Packages/Core/Sources/MebokiCore/        pure Swift, no AppKit, unit-tested
   Prompt.swift                  the benchmarked few-shot system prompt
