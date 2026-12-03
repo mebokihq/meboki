@@ -189,11 +189,11 @@ struct IslandView: View {
         Button(action: r.pending > 1 ? actions.applyAll : actions.applyOne) {
             HStack(spacing: 6) {
                 Text(r.pending > 1 ? String(localized: "Apply all \(r.pending)") : String(localized: "Apply"))
-                Kbd("⏎").environment(\.dsOnAccent, true)
+                Kbd(PopupKeyMap.current.glyph(.applyAll)).environment(\.dsOnAccent, true)
             }
         }
         .buttonStyle(IslandPillStyle())
-        .dsKeyLabel(r.pending > 1 ? String(localized: "Apply all \(r.pending) fixes") : String(localized: "Apply"), kbd: "⏎")
+        .dsKeyLabel(r.pending > 1 ? String(localized: "Apply all \(r.pending) fixes") : String(localized: "Apply"), kbd: PopupKeyMap.current.glyph(.applyAll))
         Text("\(r.position)/\(r.pending)")
             .font(.system(size: 12))
             .monospacedDigit()
@@ -290,20 +290,20 @@ private struct IslandMore: View {
             }
             HStack(spacing: 6) {
                 Spacer(minLength: 0)
-                Button(action: actions.skip) { label("Skip", "⇥") }
+                Button(action: actions.skip) { label("Skip", PopupKeyMap.current.glyph(.ignore)) }
                     .buttonStyle(IslandButtonStyle())
-                    .dsKeyLabel("Skip", kbd: "⇥")
+                    .dsKeyLabel("Skip", kbd: PopupKeyMap.current.glyph(.ignore))
                 if review.pending > 1 {
-                    Button(action: actions.applyOne) { label("Apply this", "⇧⏎") }
+                    Button(action: actions.applyOne) { label("Apply this", PopupKeyMap.current.glyph(.applyOne)) }
                         .buttonStyle(IslandButtonStyle())
-                        .dsKeyLabel("Apply this fix", kbd: "⇧⏎")
-                    Button(action: actions.applyAll) { label("Apply all \(review.pending)", "⏎") }
+                        .dsKeyLabel("Apply this fix", kbd: PopupKeyMap.current.glyph(.applyOne))
+                    Button(action: actions.applyAll) { label("Apply all \(review.pending)", PopupKeyMap.current.glyph(.applyAll)) }
                         .buttonStyle(IslandButtonStyle(primary: true))
-                        .dsKeyLabel("Apply all \(review.pending) fixes", kbd: "⏎")
+                        .dsKeyLabel("Apply all \(review.pending) fixes", kbd: PopupKeyMap.current.glyph(.applyAll))
                 } else {
-                    Button(action: actions.applyOne) { label("Apply", "⏎") }
+                    Button(action: actions.applyOne) { label("Apply", PopupKeyMap.current.glyph(.applyAll)) }
                         .buttonStyle(IslandButtonStyle(primary: true))
-                        .dsKeyLabel("Apply", kbd: "⏎")
+                        .dsKeyLabel("Apply", kbd: PopupKeyMap.current.glyph(.applyAll))
                 }
             }
         }

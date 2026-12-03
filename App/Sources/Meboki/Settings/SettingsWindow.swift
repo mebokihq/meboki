@@ -162,6 +162,8 @@ final class SettingsModel: ObservableObject {
     @Published var pane: SettingsPane
     @Published var search = ""
     @Published var recording = false
+    /// What the recorder sets while `recording`: a popup key, or nil for the global hotkey.
+    @Published var recordingTarget: PopupAction?
     @Published var toast: SettingsToast?
     @Published var selectedModelID: String
     @Published var launchAtLogin = false
@@ -539,24 +541,34 @@ final class SettingsWindowController: NSObject, NSWindowDelegate {
         if let m = keyMonitor { NSEvent.removeMonitor(m) }
         keyMonitor = nil
         guard on else { return }
-        // Every key goes to the recorder while it records (even ⌘W and ⌘Q): Esc cancels, a key with ⌃ ⌥ or
-        // ⌘ becomes the shortcut, anything else asks for a modifier.
+        // Every key goes to the recorder while it records (even ⌘W and ⌘Q): Esc cancels. For the hotkey a key
+        // with ⌃ ⌥ or ⌘, or a function key, becomes the shortcut, anything else asks for a modifier; a popup key follows
+        // `PopupKeyMap.problem` (Return, Tab, the arrows may stand alone).
         keyMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
             let handled = MainActor.assumeIsolated { () -> Bool in
                 guard let self, self.model.recording else { return false }
                 let flags = event.modifierFlags.intersection([.control, .option, .command, .shift])
-                if event.keyCode == 53, flags.isEmpty {
+                // Esc cancels, except on the Close row, where it is a key to record (a click cancels there).
+                if event.keyCode == 53, flags.isEmpty, self.model.recordingTarget != .close {
                     self.model.recording = false
+                    return true
+                }
+                if let action = self.model.recordingTarget {
+                    self.recordPopupKey(event, for: action)
                     return true
                 }
                 switch Shortcut.record(event) {
                 case .failure(.needsModifier):
-                    self.model.showToast(.info, String(localized: "Use at least one of ⌃ ⌥ ⌘"))
+                    self.model.showToast(.info, String(localized: "Use at least one of ⌃ ⌥ ⌘, or a function key"))
                 case .failure(.notAKey):
                     NSSound.beep()
                 case .success(let shortcut):
-                    let error = self.model.actions.applyShortcut(shortcut)
                     self.model.recording = false
+                    if let used = self.settings.popupKeys.action(using: shortcut) {
+                        self.model.showToast(.error, String(localized: "\(shortcut.display) is already used for \(used.title)"))
+                        break
+                    }
+                    let error = self.model.actions.applyShortcut(shortcut)
                     if let error {
                         self.model.showToast(.error, error)
                     } else {
@@ -567,6 +579,32 @@ final class SettingsWindowController: NSObject, NSWindowDelegate {
             }
             return handled ? nil : event
         }
+    }
+
+    /// A key pressed while a popup key records (Settings › Shortcuts › In the popup).
+    private func recordPopupKey(_ event: NSEvent, for action: PopupAction) {
+        guard case .success(let shortcut) = Shortcut.record(event, requireModifier: false) else {
+            NSSound.beep()
+            return
+        }
+        switch settings.popupKeys.problem(binding: shortcut, to: action, hotkey: settings.hotkey) {
+        case .needsModifier:
+            model.showToast(.info, String(localized: "Use ⌃, ⌥ or ⌘ with a letter, number or Space"))
+            return
+        case .usedBy(let other):
+            model.showToast(.error, String(localized: "\(shortcut.display) is already used for \(other.title)"))
+        case .usedByHotkey:
+            model.showToast(.error, String(localized: "\(shortcut.display) is already used for \(String(localized: "Check text"))"))
+        case nil:
+            if shortcut.modifiers & Shortcut.Mod.shortcut != 0, shortcut.isSystemShortcut {
+                model.showToast(.error, String(localized: "\(shortcut.display) is a macOS shortcut. Choose another one."))
+            } else {
+                settings.popupKeys[action] = shortcut
+                Log.write("popup key: \(action.rawValue) set to \(shortcut.display)")
+                model.showToast(.success, String(localized: "Shortcut set to \(shortcut.display)"))
+            }
+        }
+        model.recording = false
     }
 
     // MARK: Main menu (only while Settings is key)

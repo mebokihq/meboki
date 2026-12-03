@@ -1,4 +1,5 @@
 import Carbon
+import MebokiCore
 
 /// System-wide hotkey via Carbon `RegisterEventHotKey` (no extra permission needed). Registered exclusively,
 /// so registration fails when another app already holds the same shortcut.

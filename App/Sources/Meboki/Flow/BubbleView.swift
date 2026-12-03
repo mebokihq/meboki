@@ -84,7 +84,7 @@ struct AnchoredBubble: View {
             Spacer(minLength: 0)
             Button(action: actions.previous) { Text("‹") }
                 .buttonStyle(BubbleNavStyle())
-                .dsKeyLabel("Previous fix", kbd: "←")
+                .dsKeyLabel("Previous fix", kbd: PopupKeyMap.current.glyph(.previous))
             Text("\(state.position)/\(state.pending)")
                 .font(.system(size: 12))
                 .monospacedDigit()
@@ -92,7 +92,7 @@ struct AnchoredBubble: View {
                 .accessibilityLabel("Fix \(state.position) of \(state.pending)")
             Button(action: actions.next) { Text("›") }
                 .buttonStyle(BubbleNavStyle())
-                .dsKeyLabel("Next fix", kbd: "→")
+                .dsKeyLabel("Next fix", kbd: PopupKeyMap.current.glyph(.next))
         }
     }
 
@@ -106,7 +106,7 @@ struct AnchoredBubble: View {
                     .multilineTextAlignment(.leading)
                     .fixedSize(horizontal: false, vertical: true)
                 Spacer(minLength: 0)
-                Kbd(state.pending > 1 ? "⇧⏎" : "⏎")
+                Kbd(PopupKeyMap.current.glyph(state.pending > 1 ? .applyOne : .applyAll))
                     .environment(\.dsOnAccent, true)
             }
             .foregroundStyle(DS.onAccent)
@@ -118,7 +118,7 @@ struct AnchoredBubble: View {
             .contentShape(RoundedRectangle(cornerRadius: DS.Radius.suggestion, style: .continuous))
         }
         .buttonStyle(BubbleSuggestionStyle())
-        .dsKeyLabel(accessibilityText, kbd: state.pending > 1 ? "⇧⏎" : "⏎")
+        .dsKeyLabel(accessibilityText, kbd: PopupKeyMap.current.glyph(state.pending > 1 ? .applyOne : .applyAll))
     }
 
     /// The new text; a deletion shows the old text struck through.
@@ -129,14 +129,14 @@ struct AnchoredBubble: View {
 
     private var footer: some View {
         HStack(spacing: 0) {
-            Button(action: actions.ignore) { DSLabel("Ignore", kbd: "⇥") }
+            Button(action: actions.ignore) { DSLabel("Ignore", kbd: PopupKeyMap.current.glyph(.ignore)) }
                 .buttonStyle(DSLinkButtonStyle())
-                .dsKeyLabel("Ignore", kbd: "⇥")
+                .dsKeyLabel("Ignore", kbd: PopupKeyMap.current.glyph(.ignore))
             Spacer(minLength: 0)
             if state.pending > 1 {
-                Button(action: actions.applyAll) { DSLabel("Fix all \(state.pending)", kbd: "⏎") }
+                Button(action: actions.applyAll) { DSLabel("Fix all \(state.pending)", kbd: PopupKeyMap.current.glyph(.applyAll)) }
                     .buttonStyle(DSLinkButtonStyle(strong: true))
-                    .dsKeyLabel("Fix all \(state.pending)", kbd: "⏎")
+                    .dsKeyLabel("Fix all \(state.pending)", kbd: PopupKeyMap.current.glyph(.applyAll))
             }
         }
     }

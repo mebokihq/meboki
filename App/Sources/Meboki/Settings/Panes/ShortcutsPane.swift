@@ -1,48 +1,78 @@
+import MebokiCore
 import SwiftUI
 
-/// Settings › Shortcuts (design_code.md §8.5): the global hotkey, and the popup keys (read-only).
+/// Settings › Shortcuts (design_code.md §8.5): the global hotkey, and the popup keys. Every key can be
+/// recorded again; the popup keys have a Restore Defaults.
 struct ShortcutsPane: View {
     @ObservedObject var model: SettingsModel
     @ObservedObject var settings: AppSettings
-
-    private static let popupKeys: [(String.LocalizationValue, [String])] = [
-        ("Apply all fixes", ["⏎"]),
-        ("Apply this fix", ["⇧⏎"]),
-        ("Skip / Ignore", ["⇥"]),
-        ("Previous / next fix", ["← →"]),
-        ("Close", ["Esc"]),
-    ]
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             SettingsGroupHeader("Global", first: true)
             SettingsGroup {
                 SettingsRow("Check text", subtitle: "Proofreads the focused field, or the selection if there is one") {
-                    HotkeyField(model: model, shortcut: settings.hotkey)
+                    HotkeyField(model: model, shortcut: settings.hotkey, target: nil)
                 }
             }
 
             SettingsGroupHeader("In the popup")
             SettingsGroup {
-                ForEach(Self.popupKeys.indices, id: \.self) { i in
+                ForEach(Array(PopupAction.allCases.enumerated()), id: \.element) { i, action in
                     if i > 0 { SettingsDivider() }
-                    SettingsRow(String(localized: Self.popupKeys[i].0)) { KeyField(glyphs: Self.popupKeys[i].1) }
+                    SettingsRow(action.title) {
+                        HotkeyField(model: model, shortcut: settings.popupKeys[action], target: action)
+                    }
                 }
+            }
+            SettingsFootnote(symbol: "keyboard",
+                             text: String(localized: "Popup keys work while a popup is open. A letter, number or Space needs ⌃, ⌥ or ⌘.")) {
+                Button("Restore Defaults") {
+                    model.recording = false
+                    settings.popupKeys = .default
+                }
+                .buttonStyle(.dsLink)
+                .disabled(settings.popupKeys.isDefault)
             }
         }
     }
 }
 
-/// The hotkey field (§8.5): one keycap per key; a click records a new shortcut ("Type a new shortcut…" in
-/// brand semibold with a 2 pt brand ring). `SettingsWindowController` takes the key presses.
+extension PopupAction {
+    /// The action's name in Settings › Shortcuts and in the recorder's messages.
+    var title: String {
+        switch self {
+        case .applyAll: String(localized: "Apply all fixes")
+        case .applyOne: String(localized: "Apply this fix")
+        case .ignore: String(localized: "Skip / Ignore")
+        case .previous: String(localized: "Previous fix")
+        case .next: String(localized: "Next fix")
+        case .close: String(localized: "Close")
+        }
+    }
+}
+
+/// A shortcut field (§8.5): one keycap per key; a click records a new shortcut ("Type a new shortcut…" in
+/// brand semibold with a 2 pt brand ring). `target`: the popup key it sets, nil for the global hotkey.
+/// `SettingsWindowController` takes the key presses.
 struct HotkeyField: View {
     @ObservedObject var model: SettingsModel
     let shortcut: Shortcut
+    let target: PopupAction?
+
+    private var recording: Bool { model.recording && model.recordingTarget == target }
 
     var body: some View {
-        Button { model.recording.toggle() } label: {
+        Button {
+            if recording {
+                model.recording = false
+            } else {
+                model.recordingTarget = target
+                model.recording = true
+            }
+        } label: {
             Group {
-                if model.recording {
+                if recording {
                     Text("Type a new shortcut…")
                         .font(.system(size: 12, weight: .semibold))
                         .foregroundStyle(DS.brand)
@@ -65,11 +95,11 @@ struct HotkeyField: View {
                     .padding(4)
                 }
             }
-            .background(KeyFieldBackground(recording: model.recording))
+            .background(KeyFieldBackground(recording: recording))
             .contentShape(RoundedRectangle(cornerRadius: DS.Radius.field, style: .continuous))
         }
         .buttonStyle(.plain)
-        .accessibilityLabel(model.recording ? "Type a new shortcut" : "Shortcut \(Kbd.spoken(shortcut.display))")
+        .accessibilityLabel(recording ? "Type a new shortcut" : "Shortcut \(Kbd.spoken(shortcut.display))")
         .accessibilityHint("Click to record a new shortcut. Escape cancels.")
     }
 }

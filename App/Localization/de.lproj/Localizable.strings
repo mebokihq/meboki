@@ -351,7 +351,6 @@
 "App" = "App";
 "Updates" = "Updates";
 "Return key" = "Zeilenschalter";
-"⏎ applies all fixes. ⇧⏎ applies only the current one." = "⏎ wendet alle Korrekturen an. ⇧⏎ wendet nur die aktuelle an.";
 "Launch at login" = "Bei der Anmeldung öffnen";
 "Show in menu bar" = "In der Menüleiste anzeigen";
 "Underline mistakes as I type" = "Fehler beim Tippen unterstreichen";
@@ -695,7 +694,6 @@
 " going to review the proposal " = " going to review the proposal ";
 ", and" = ", and";
 " hoping you could join the call." = " hoping you could join the call.";
-"⏎" = "⏎";
 "Apply all" = "Alle anwenden";
 "Editor" = "Editor";
 "File" = "Ablage";
@@ -797,7 +795,7 @@
 "Clear search" = "Suche löschen";
 "Minimize" = "Im Dock ablegen";
 "Meboki Settings" = "Meboki-Einstellungen";
-"Use at least one of ⌃ ⌥ ⌘" = "Verwende mindestens eine der Tasten ⌃ ⌥ ⌘";
+"Use at least one of ⌃ ⌥ ⌘, or a function key" = "Verwende mindestens eine der Tasten ⌃ ⌥ ⌘ oder eine Funktionstaste";
 "Shortcut set to %@" = "Kurzbefehl auf %@ gesetzt";
 "Space" = "Leertaste";
 "Skip / Ignore" = "Überspringen / Ignorieren";
@@ -870,3 +868,11 @@
 "Keyboard shortcut" = "Tastenkürzel";
 "Turn on screen reader support in %@." = "Aktiviere die Screenreader-Unterstützung in %@.";
 "%@ doesn't share its text with macOS." = "%@ teilt seinen Text nicht mit macOS.";
+
+/* Settings › Shortcuts: every popup key can be recorded */
+"Apply keys" = "Anwenden-Tasten";
+"%@ applies all fixes. %@ applies only the current one." = "%1$@ wendet alle Korrekturen an. %2$@ wendet nur die aktuelle an.";
+"%@ is already used for %@" = "%1$@ ist schon belegt: %2$@";
+"Use ⌃, ⌥ or ⌘ with a letter, number or Space" = "Verwende ⌃, ⌥ oder ⌘ mit einem Buchstaben, einer Ziffer oder der Leertaste";
+"Restore Defaults" = "Standard wiederherstellen";
+"Popup keys work while a popup is open. A letter, number or Space needs ⌃, ⌥ or ⌘." = "Die Popup-Tasten gelten, solange ein Popup offen ist. Buchstaben, Ziffern und die Leertaste brauchen ⌃, ⌥ oder ⌘.";

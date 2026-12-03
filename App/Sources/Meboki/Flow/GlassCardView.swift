@@ -120,17 +120,17 @@ struct GlassCard: View {
 
     @ViewBuilder private var buttons: some View {
         HStack(spacing: 8) {
-            Button(action: actions.ignore) { DSLabel("Ignore", kbd: "⇥") }.buttonStyle(.dsGhost)
-                .dsKeyLabel("Ignore", kbd: "⇥")
+            Button(action: actions.ignore) { DSLabel("Ignore", kbd: PopupKeyMap.current.glyph(.ignore)) }.buttonStyle(.dsGhost)
+                .dsKeyLabel("Ignore", kbd: PopupKeyMap.current.glyph(.ignore))
             Spacer(minLength: 0)
             if state.pending > 1 {
-                Button(action: actions.applyOne) { DSLabel("Apply", kbd: "⇧⏎") }.buttonStyle(.dsSecondary)
-                    .dsKeyLabel("Apply this fix", kbd: "⇧⏎")
-                Button(action: actions.applyAll) { DSLabel("Apply all \(state.pending)", kbd: "⏎") }.buttonStyle(.dsPrimary)
-                    .dsKeyLabel("Apply all \(state.pending) fixes", kbd: "⏎")
+                Button(action: actions.applyOne) { DSLabel("Apply", kbd: PopupKeyMap.current.glyph(.applyOne)) }.buttonStyle(.dsSecondary)
+                    .dsKeyLabel("Apply this fix", kbd: PopupKeyMap.current.glyph(.applyOne))
+                Button(action: actions.applyAll) { DSLabel("Apply all \(state.pending)", kbd: PopupKeyMap.current.glyph(.applyAll)) }.buttonStyle(.dsPrimary)
+                    .dsKeyLabel("Apply all \(state.pending) fixes", kbd: PopupKeyMap.current.glyph(.applyAll))
             } else {
-                Button(action: actions.applyOne) { DSLabel("Apply", kbd: "⏎") }.buttonStyle(.dsPrimary)
-                    .dsKeyLabel("Apply", kbd: "⏎")
+                Button(action: actions.applyOne) { DSLabel("Apply", kbd: PopupKeyMap.current.glyph(.applyAll)) }.buttonStyle(.dsPrimary)
+                    .dsKeyLabel("Apply", kbd: PopupKeyMap.current.glyph(.applyAll))
             }
         }
     }

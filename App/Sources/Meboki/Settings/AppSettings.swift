@@ -82,6 +82,10 @@ final class AppSettings: ObservableObject {
             .flatMap { try? JSONDecoder().decode(CodeAppLearner.self, from: $0) } ?? CodeAppLearner()
         hotkey = defaults.data(forKey: Key.hotkey).flatMap { try? JSONDecoder().decode(Shortcut.self, from: $0) }
             ?? .default
+        let keys = defaults.data(forKey: Key.popupKeys).flatMap { try? JSONDecoder().decode(PopupKeyMap.self, from: $0) }
+            ?? .default
+        popupKeys = keys
+        PopupKeyMap.current = keys
         logEnabled = defaults.bool(forKey: Key.logEnabled)
         logSnippets = defaults.bool(forKey: Key.logSnippets)
         showInMenuBar = defaults.object(forKey: Key.showInMenuBar) as? Bool ?? true
@@ -123,6 +127,7 @@ final class AppSettings: ObservableObject {
         static let checkedApps = "checkedApps"
         static let codeLearning = "codeLearning"
         static let hotkey = "hotkey"
+        static let popupKeys = "popupKeys"
         /// Read by `Log.write` (any thread) and `ServerManager` straight from `UserDefaults.standard`.
         static let logEnabled = "logEnabled"
         /// Read by `Log.snippet` / `Log.pair` (any thread) straight from `UserDefaults.standard`.
@@ -202,6 +207,14 @@ final class AppSettings: ObservableObject {
     /// The global check shortcut. Default ⌃⌥G.
     @Published var hotkey: Shortcut {
         didSet { defaults.set(try? JSONEncoder().encode(hotkey), forKey: Key.hotkey) }
+    }
+
+    /// The keys of the correction popups (Settings › Shortcuts › In the popup). Default ⏎ ⇧⏎ ⇥ ← → Esc.
+    @Published var popupKeys: PopupKeyMap {
+        didSet {
+            defaults.set(try? JSONEncoder().encode(popupKeys), forKey: Key.popupKeys)
+            PopupKeyMap.current = popupKeys
+        }
     }
 
     /// Write the diagnostics logs at all (Settings › Privacy). Default off: nothing goes to

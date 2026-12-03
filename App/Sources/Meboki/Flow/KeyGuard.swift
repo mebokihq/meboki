@@ -10,6 +10,7 @@ import MebokiCore
 /// the arrows, and after Apply all (which closes the popup) ⏎ for a short moment more. Esc is dropped as well and asks the running
 /// apply to stop after its current write (`stopRequested`).
 ///
+/// The keys are the popup keys set in Settings › Shortcuts (`PopupKeyMap.guardRole`; the defaults named here).
 /// Only those keys are dropped. Any other key reaches the app; typing changes the field, and the next write's
 /// checks then stop the apply. Meboki's own ⌘V and Delete pass. ⇥, the arrows and Esc pass when ⌘, ⌃ or ⌥ is
 /// held, so ⌘⇥ (the app switcher) and other system shortcuts always work (Esc with a modifier still stops the
@@ -38,11 +39,12 @@ final class KeyGuard: @unchecked Sendable {
     /// The tap was tried once (it may have failed: then the guard stays off rather than retrying every apply).
     private var tried = false
 
-    private static let returnKeys: Set<Int64> = [36, 76]
-    private static let otherKeys: Set<Int64> = [48, 123, 124, 125, 126]
-    private static let esc: Int64 = 53
-    /// With one of these held, ⇥, the arrows and Esc are a shortcut (⌘⇥, ⌃→, ⌥⌘Esc), not a review key.
-    private static let shortcutFlags: CGEventFlags = [.maskCommand, .maskControl, .maskAlternate]
+    /// The popup keys in use (Settings › Shortcuts); which of them the guard holds is `PopupKeyMap.guardRole`.
+    private var _keyMap = PopupKeyMap.default
+    var keyMap: PopupKeyMap {
+        get { lock.withLock { _keyMap } }
+        set { lock.withLock { _keyMap = newValue } }
+    }
 
     /// Esc was pressed since `begin`: the apply stops after its current write.
     var stopRequested: Bool { lock.withLock { stop } }
@@ -154,19 +156,23 @@ final class KeyGuard: @unchecked Sendable {
             if type == .keyUp {
                 return held.remove(code) != nil
             }
-            let shortcut = !flags.intersection(Self.shortcutFlags).isEmpty
+            var mods: UInt32 = 0
+            if flags.contains(.maskCommand) { mods |= Shortcut.Mod.command }
+            if flags.contains(.maskShift) { mods |= Shortcut.Mod.shift }
+            if flags.contains(.maskAlternate) { mods |= Shortcut.Mod.option }
+            if flags.contains(.maskControl) { mods |= Shortcut.Mod.control }
             let drop: Bool
-            if Self.returnKeys.contains(code) {
+            switch _keyMap.guardRole(keyCode: UInt32(truncatingIfNeeded: code), modifiers: mods) {
+            case .apply:
                 drop = policy.holdsKeys(at: Date())
-            } else if shortcut {
-                // A shortcut reaches the app; Esc with a modifier still stops Apply all.
-                drop = false
-                if code == Self.esc, active { stop = true }
-            } else if code == Self.esc {
-                drop = active
+            case .close(let exact):
+                // With an extra modifier it is a shortcut and reaches the app; it still stops Apply all.
+                drop = active && exact
                 if active { stop = true }
-            } else {
-                drop = active && Self.otherKeys.contains(code)
+            case .other:
+                drop = active
+            case nil:
+                drop = false
             }
             if drop {
                 held.insert(code)

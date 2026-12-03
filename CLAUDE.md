@@ -13,7 +13,7 @@ Quick start: `swift build && swift test`, then `Scripts/make-app.sh --install` t
 - **Hotkey:** **⌃⌥G** checks the focused field, or the selection if there is one.
 - **Automatic check** (`FocusTracker`, needs the local model and "Underline mistakes as I type"): the focused editable text area is checked after a typing pause or on focus. Underlines only; Esc mutes the field until focus moves; ignored fixes stay ignored (`IgnoredFixes`).
 - **Live review:** after a whole-field check with the local model, typing keeps the review: fixes follow the text and edited sentences are checked again after a pause (`CheckScheduler`). With a selection or cloud, typing ends the review.
-- **Fix keys:** ⏎ applies all, ⇧⏎ this one, ⇥ ignores, ← → move, Esc closes. Esc with no popup, or leaving the field, clears the underlines.
+- **Fix keys** (defaults; every one can be changed in Settings › Shortcuts, `PopupKeyMap` in Core): ⏎ applies all, ⇧⏎ this one, ⇥ ignores, ← → move, Esc closes. Esc with no popup, or leaving the field, clears the underlines.
 - **Skipped automatically:** single-line fields (except prose fields that only report as single-line: the Messages composer, Reminders titles and notes; `AX.isProseTextField`), apps set to Manual or Off (`AppRules`: terminals and code editors Manual, password managers and remote desktops Off), fields that hold nothing but code (`CodeDetector`; a field with prose and code is checked, its code blocks protected), and, with "Skip text that isn't English" on, foreign text (`LanguageGate`).
 
 ### Reading and writing fields
@@ -86,7 +86,7 @@ App/Sources/Meboki/             menu-bar app (AppKit + SwiftUI), target "Meboki"
   VCLGeometry.swift             LibreOffice (VCL) quirk: element frames and text bounds flipped with the wrong screen height on several displays
   FieldProbe.swift              DEBUG `--probe-field <bundle id> [word …]`: what the adapter sees in an app's focused field, and which text surface takes it (`--surface-replace word replacement` writes through the surface; test documents only)
   Flow/Panels.swift             KeyPanel, HostedPanel (transparent non-activating panel, sync sizing), placement below the field
-  Flow/Panels.swift             (also) PopupKeys: the shared popup keys ⏎ ⇧⏎ ⇥ ← → Esc
+  Flow/Panels.swift             (also) PopupKeys: the shared popup keys (`PopupKeyMap.current`, default ⏎ ⇧⏎ ⇥ ← → Esc)
   Flow/GlassCardView.swift      glass card view + CardPanel (under a word, or below the field in the fallback)
   Flow/BubbleView.swift         anchored bubble view + BubblePanel (tip points at the word)
   Flow/PopupController.swift    picks card or bubble from AppSettings.popupStyle
@@ -104,10 +104,10 @@ App/Sources/Meboki/             menu-bar app (AppKit + SwiftUI), target "Meboki"
   Licence/LicenceDemo.swift     DEBUG demos: `LicenceDemo` (own manager forced into a state), `TrialEndedDemo`, `PopoverDemo`, `DemoSnapshot`
   Settings/APIKeyStore.swift    BYOK API keys in the login Keychain (one item per provider)
   Settings/InterfaceLanguage.swift  Settings › Appearance › Interface language: System / English / Deutsch via the app's `AppleLanguages`, restart
-  Settings/Shortcut.swift       recorded global shortcut (key code, Carbon modifiers, glyphs), macOS-shortcut conflict check
+  Settings/Shortcut.swift       AppKit side of a recorded shortcut (record from an event, glyphs), macOS-shortcut conflict check; the value is Core `Shortcut`
   Settings/SettingsWindow.swift Settings window (800 × 580 default, resizable to min 800 × 500, size remembered in `settingsWindowSize`; traffic lights in the glass sidebar, search, toast), SettingsModel, recorder key monitor
   Settings/SettingsComponents.swift  group, row, key field, footnote, app icon
-  Settings/Panes/*.swift        General (style picker art), Appearance (popup opacity and underline wave sliders, tone cards, category chips, bubble preview), Writing, Models, Apps, Shortcuts (hotkey field), Privacy, Licence (status card, buy, key field, remove), About
+  Settings/Panes/*.swift        General (style picker art), Appearance (popup opacity and underline wave sliders, tone cards, category chips, bubble preview), Writing, Models, Apps, Shortcuts (hotkey and popup key recorders), Privacy, Licence (status card, buy, key field, remove), About
   Settings/LicenceLock.swift    free-mode lock marks: `LicenceGate` (environment), `.licenceLocked(_:caption:)`, `NeedsLicencePopover`, `FreeModeBanner`; `DSSegmented(locked:onLockedTap:)`
   Settings/SettingsDemo.swift   DEBUG `--settings-demo <pane>` for screenshots (see the demo flags under Commands)
   Updates/UpdateController.swift  Sparkle wrapper: on only with a feed in Info.plist, gentle reminder state (`available`, `needsAttention`), the two switches, install at a quiet moment; DEBUG `MEBOKI_DEMO_UPDATE=<version>` (+ `MEBOKI_DEMO_UPDATE_DAYS=<n>`) fakes a found version for the demo flags and `--demo-popups --all`
@@ -165,6 +165,7 @@ Packages/Core/Sources/MebokiCore/        pure Swift, no AppKit, unit-tested
   LicenceNotice.swift           `LicenceNotices`: which one-time notice is due (trial ended, key revoked / expired, last-day toast) from the entitlement, the flags and onboarding state
   UpdateRules.swift             `UpdateFeed` (a valid feed address + public key), `UpdateTiming` (when an automatic install may run), `UpdateNudge` (popup badge: pill, banner from day 7, version order), `UpdateText` (all update strings)
   WhatsNew.swift                What's new entries (`whatsnew.json`), `releases(from:to:)` (skipped versions included), `decide` (once per version, silent on a fresh install or downgrade), `history` (the changelog)
+  PopupKeyMap.swift             `Shortcut` (key code, Carbon modifiers, label) and the popup keys: matching (keypad Enter, ↑ ↓ aliases, ⌘ leniency), recording rules and conflicts, key-guard roles
   Entitlement.swift             licensed / trial / free from key + revoked list + trial; Feature; effective settings in free mode (level, app mode, casual, automatic check)
 Packages/Core/Tests/            Swift Testing suites
 App/Info.plist                  bundle ID com.meboki.app, LSUIElement, CFBundleIconFile AppIcon

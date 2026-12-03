@@ -17,8 +17,11 @@ struct GeneralPane: View {
                 PopupPreview(style: settings.effectivePopupStyle, reasons: settings.explainFixes)
                     .padding(EdgeInsets(top: 0, leading: 14, bottom: 14, trailing: 14))
                 SettingsDivider()
-                SettingsRow("Return key", subtitle: "⏎ applies all fixes. ⇧⏎ applies only the current one.") {
-                    KeyField(glyphs: ["⏎"])
+                // The apply keys as set in Settings › Shortcuts (⏎ and ⇧⏎ by default).
+                let all = settings.popupKeys[.applyAll].display, one = settings.popupKeys[.applyOne].display
+                SettingsRow(String(localized: "Apply keys"),
+                            subtitle: String(localized: "\(all) applies all fixes. \(one) applies only the current one.")) {
+                    KeyField(glyphs: settings.popupKeys[.applyAll].glyphs)
                 }
             }
 

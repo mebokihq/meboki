@@ -129,9 +129,21 @@ enum PanelGeometry {
     }
 }
 
-/// The review keys of a popup window (card, bubble or island, §5.4, §5.10): ⏎ apply all · ⇧⏎ apply this ·
-/// ⇥ ignore · ← ↑ previous · → ↓ next · Esc close. A local monitor, so it sees keys only while the popup is
-/// key. Keys with ⌃ or ⌥, and any other key, pass through, or go to `forward` when it is set (the island
+/// The keys in use for the popups (`AppSettings.popupKeys`, Settings › Shortcuts), read by the key monitor
+/// below, the key guard and the keycaps on the card, bubble and island.
+extension PopupKeyMap {
+    @MainActor static var current = PopupKeyMap.default {
+        didSet { KeyGuard.shared.keyMap = current }
+    }
+
+    /// The keycap text of an action: "⏎", "⇧⏎", "⇥".
+    func glyph(_ action: PopupAction) -> String { self[action].display }
+}
+
+/// The review keys of a popup window (card, bubble or island, §5.4, §5.10), as set in Settings › Shortcuts
+/// (`PopupKeyMap`; default ⏎ apply all · ⇧⏎ apply this · ⇥ ignore · ← ↑ previous · → ↓ next · Esc close). A
+/// local monitor, so it sees keys only while the popup is key. Any other key passes through, or goes to
+/// `forward` when it is set (the island
 /// stays key through a review and hands typing and ⌘Z on to the target app; the card and bubble close on the
 /// first such key and hand it on).
 @MainActor
@@ -177,22 +189,19 @@ final class PopupKeys {
     }
 
     private static func isReviewKey(_ event: NSEvent) -> Bool {
-        let flags = event.modifierFlags.intersection(.deviceIndependentFlagsMask)
-        if flags.contains(.control) || flags.contains(.option) { return false }
-        return [36, 76, 48, 53, 123, 124, 125, 126].contains(Int(event.keyCode))
+        PopupKeyMap.current.isPopupKey(UInt32(event.keyCode))
     }
 
     private func handle(key: Int, flags: NSEvent.ModifierFlags) -> Bool {
-        let flags = flags.intersection(.deviceIndependentFlagsMask)
-        if flags.contains(.control) || flags.contains(.option) { return false }
-        switch key {
-        case 36, 76:  // Return, keypad Enter
-            if flags.contains(.shift) { onApplyOne?() } else { onApplyAll?() }
-        case 48: onIgnore?()  // Tab
-        case 53: onClose?()  // Esc
-        case 123, 126: onPrevious?()
-        case 124, 125: onNext?()
-        default: return false
+        let mods = Shortcut.carbonModifiers(flags.intersection(.deviceIndependentFlagsMask))
+        guard let action = PopupKeyMap.current.action(keyCode: UInt32(key), modifiers: mods) else { return false }
+        switch action {
+        case .applyAll: onApplyAll?()
+        case .applyOne: onApplyOne?()
+        case .ignore: onIgnore?()
+        case .previous: onPrevious?()
+        case .next: onNext?()
+        case .close: onClose?()
         }
         return true
     }

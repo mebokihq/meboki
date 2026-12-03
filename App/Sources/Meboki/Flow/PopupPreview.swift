@@ -317,10 +317,11 @@ private struct PreviewScene: View {
     /// "⏎ Apply all" keystroke badge, bottom right.
     private var keyPress: some View {
         HStack(spacing: 8) {
-            Text("⏎")
+            Text(PopupKeyMap.current.glyph(.applyAll))
                 .font(.system(size: 15, weight: .semibold))
                 .foregroundStyle(DS.hudText)
-                .frame(width: 30, height: 26)
+                .frame(minWidth: 30, minHeight: 26)
+                .padding(.horizontal, 2)
                 .background(RoundedRectangle(cornerRadius: 6, style: .continuous).fill(DS.hudKbd))
             Text("Apply all").font(.system(size: 14, weight: .medium)).foregroundStyle(DS.hudText)
         }

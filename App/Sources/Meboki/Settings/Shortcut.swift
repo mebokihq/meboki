@@ -1,13 +1,10 @@
 import AppKit
 import Carbon
+import MebokiCore
 
-/// A global keyboard shortcut (design_code.md §8.1 "Shortcut", §9 `hotkey`): a virtual key code, Carbon
-/// modifier flags (`controlKey | optionKey`…) and the key's label as recorded ("G", "Space", "F5").
-struct Shortcut: Codable, Equatable {
-    var keyCode: UInt32
-    var modifiers: UInt32
-    var key: String
-
+/// The AppKit side of a recorded shortcut (design_code.md §8.1 "Shortcut", §9 `hotkey`, §8.5): the global
+/// check shortcut and the popup keys. The stored value (`Shortcut`: key code, Carbon modifiers, label) is in Core.
+extension Shortcut {
     static let `default` = Shortcut(keyCode: UInt32(kVK_ANSI_G), modifiers: UInt32(controlKey | optionKey), key: "G")
 
     /// Keycap glyphs in the system order ⌃ ⌥ ⇧ ⌘, then the key: ["⌃", "⌥", "G"].
@@ -25,6 +22,16 @@ struct Shortcut: Codable, Equatable {
     /// "⌃⌥G".
     var display: String { glyphs.joined() }
 
+    /// Carbon modifier flags of an event's ⌃ ⌥ ⇧ ⌘.
+    static func carbonModifiers(_ flags: NSEvent.ModifierFlags) -> UInt32 {
+        var mods = 0
+        if flags.contains(.control) { mods |= controlKey }
+        if flags.contains(.option) { mods |= optionKey }
+        if flags.contains(.shift) { mods |= shiftKey }
+        if flags.contains(.command) { mods |= cmdKey }
+        return UInt32(mods)
+    }
+
     /// The shortcut as an `NSMenuItem` key equivalent, when the key is a plain character.
     var menuKeyEquivalent: (key: String, modifiers: NSEvent.ModifierFlags)? {
         guard key.count == 1, let c = key.lowercased().unicodeScalars.first, c.value < 0xF700,
@@ -39,16 +46,21 @@ struct Shortcut: Codable, Equatable {
 
     /// Why a key press can't become the shortcut.
     enum RecordError: Error, Equatable {
-        /// None of ⌃ ⌥ ⌘ held (⇧ alone isn't enough: it would take a capital letter from every app).
+        /// None of ⌃ ⌥ ⌘ held and not a function key (⇧ alone isn't enough: it would take a capital letter from
+        /// every app).
         case needsModifier
         /// A modifier key on its own, or a key with no usable label.
         case notAKey
     }
 
-    /// The shortcut a key-down event records.
-    static func record(_ event: NSEvent) -> Result<Shortcut, RecordError> {
+    /// The shortcut a key-down event records. `requireModifier`: the global shortcut needs one of ⌃ ⌥ ⌘ or a
+    /// function key (F1–F20); a popup
+    /// key is checked by `PopupKeyMap.problem` instead (Return or an arrow may stand alone there).
+    static func record(_ event: NSEvent, requireModifier: Bool = true) -> Result<Shortcut, RecordError> {
         let flags = event.modifierFlags.intersection(.deviceIndependentFlagsMask)
-        guard !flags.intersection([.control, .option, .command]).isEmpty else { return .failure(.needsModifier) }
+        // F1–F20 may stand alone: they type nothing.
+        if requireModifier, flags.intersection([.control, .option, .command]).isEmpty,
+           !Shortcut.functionKeys.contains(UInt32(event.keyCode)) { return .failure(.needsModifier) }
         guard let key = label(for: event) else { return .failure(.notAKey) }
         var mods = 0
         if flags.contains(.control) { mods |= controlKey }
@@ -68,7 +80,7 @@ struct Shortcut: Codable, Equatable {
 
     private static let named: [Int: String] = {
         var m: [Int: String] = [
-            kVK_Return: "⏎", kVK_ANSI_KeypadEnter: "⌤", kVK_Tab: "⇥", kVK_Space: "Space", kVK_Delete: "⌫",
+            kVK_Return: "⏎", kVK_ANSI_KeypadEnter: "⌤", kVK_Tab: "⇥", kVK_Escape: "Esc", kVK_Space: "Space", kVK_Delete: "⌫",
             kVK_ForwardDelete: "⌦", kVK_LeftArrow: "←", kVK_RightArrow: "→", kVK_UpArrow: "↑",
             kVK_DownArrow: "↓", kVK_Home: "↖", kVK_End: "↘", kVK_PageUp: "⇞", kVK_PageDown: "⇟",
         ]
