@@ -1,5 +1,26 @@
 [
   {
+    "version": "1.0.11",
+    "date": "2026-12-03",
+    "highlights": [
+      {
+        "kind": "new",
+        "symbol": "keyboard",
+        "title": "Choose your own keys",
+        "body": "Every key in the correction popup can now be changed in Settings › Shortcuts: apply all, apply this fix, skip, previous, next and close. The Check text shortcut can also be a single function key, such as F6."
+      },
+      {
+        "kind": "improved",
+        "symbol": "character.cursor.ibeam",
+        "title": "Keep typing while the card is open",
+        "body": "With the card or bubble open, typing, Backspace and ⌘Z did nothing until you closed it. Now the first key closes the card and goes straight to your text, so you can fix a word by hand."
+      }
+    ],
+    "items": [
+      { "kind": "fixed", "text": "Fixes now land in apps where a clipboard manager holds ⌘V." }
+    ]
+  },
+  {
     "version": "1.0.10",
     "date": "2026-11-30",
     "items": [
