@@ -1,5 +1,26 @@
 [
   {
+    "version": "1.0.12",
+    "date": "2026-12-05",
+    "highlights": [
+      {
+        "kind": "fixed",
+        "symbol": "arrow.clockwise",
+        "title": "No more two copies after an update",
+        "body": "Updating Meboki while it was running could leave two copies of the app open at once, with doubled underlines and a Check text shortcut that stopped working. This version fixes that. If you still see doubled underlines after this update, quit Meboki and open it again once. From now on, updates take care of this themselves."
+      },
+      {
+        "kind": "fixed",
+        "symbol": "safari",
+        "title": "Proton Docs works again in Safari 27",
+        "body": "In Safari 27, the Check text shortcut said \"Nothing to check in this field\" in Proton Docs. Meboki now checks the document, underlines the mistakes and applies fixes there again."
+      }
+    ],
+    "items": [
+      { "kind": "improved", "text": "Underlines and the correction card now stay visible over apps whose windows float above others, such as SideNotes." }
+    ]
+  },
+  {
     "version": "1.0.11",
     "date": "2026-12-03",
     "highlights": [
