@@ -1673,6 +1673,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
         let scopeText = ns.substring(with: scope)
         guard scopeText.rangeOfCharacter(from: .letters) != nil else {
+            Log.write("check: nothing to check in \(front.bundleIdentifier ?? "pid \(front.processIdentifier)"); "
+                + AX.emptyFieldDescription(snap, scope: scope))
             toast(.info, String(localized: "Nothing to check in this field."), near: snap.frame)
             return
         }

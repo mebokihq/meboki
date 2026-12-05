@@ -439,7 +439,7 @@ extension AX {
     }
 
     /// Every character has the same attributes, apart from the marks spell checking and autocorrect add.
-    private static func uniform(_ s: NSAttributedString) -> Bool {
+    static func uniform(_ s: NSAttributedString) -> Bool {
         guard s.length > 0 else { return true }
         let transient = ["Misspell", "Autocorrect", "Replacement", "Suggest", "Spelling", "Grammar"]
         var first: NSDictionary?

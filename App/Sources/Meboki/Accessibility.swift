@@ -16,6 +16,14 @@ struct FieldSnapshot {
     let frame: CGRect?
 }
 
+/// How `AX.replace` reads and selects a field whose text isn't the element's own value (a surface that reads
+/// through text markers, `MarkerEditorSurface`). Without one, `AX.replace` uses `AX.text` / `AX.select` on the element.
+struct FieldAccess {
+    let read: () -> String?
+    /// Selects the range of the text as just read and proves it, like `AX.select`.
+    let select: (NSRange, String) -> Bool
+}
+
 enum AXError2: Error, LocalizedError {
     /// `appHidesText`: the app draws its own text (Sublime Text, Zed, canvas apps) and its window has no text element
     /// at all, so nothing can be read. `noText`: a text field is focused but gives no text.
@@ -412,10 +420,11 @@ enum AX {
 
     /// Polls the element's text (`text(el)`) until `done` accepts it or `timeout` passes.
     /// Chromium and Electron update AXValue asynchronously after a write.
-    static func waitForValue(_ el: AXUIElement, timeout: TimeInterval, until done: (String?) -> Bool) -> Bool {
+    static func waitForValue(_ el: AXUIElement, timeout: TimeInterval, read: (() -> String?)? = nil,
+                             until done: (String?) -> Bool) -> Bool {
         let deadline = Date().addingTimeInterval(timeout)
         repeat {
-            if done(text(el)) { return true }
+            if done(read.map { $0() } ?? text(el)) { return true }
             Thread.sleep(forTimeInterval: 0.01)
         } while Date() < deadline
         return false
@@ -465,6 +474,27 @@ enum AX {
         return "\(string(f, kAXRoleAttribute) ?? "?") in pid \(owner)" + (owner == pid ? "" : " (not the target app)")
     }
 
+    /// Why a check found no letters, for the log: the focused element (role, subrole, DOM classes, children), which
+    /// surface read it, and lengths and ranges only, never text. Tells a wrong element (an empty helper field) from a
+    /// field that reports an empty value, or a selection read in the wrong place.
+    static func emptyFieldDescription(_ snap: FieldSnapshot, scope: NSRange) -> String {
+        let el = snap.element
+        let role = string(el, kAXRoleAttribute) ?? "?"
+        let subrole = string(el, kAXSubroleAttribute).map { "/\($0)" } ?? ""
+        let classes = domClasses(el).prefix(6).joined(separator: " ")
+        let children = (copy(el, kAXChildrenAttribute) as? [AXUIElement])?.count ?? 0
+        let rawLength = string(el, kAXValueAttribute).map { String(($0 as NSString).length) } ?? "nil"
+        let count = (copy(el, kAXNumberOfCharactersAttribute) as? Int).map(String.init) ?? "nil"
+        let selection = snap.selection.map { "\($0.location)+\($0.length)" } ?? "none"
+        let scoped = (snap.text as NSString).substring(with: scope)
+        let blank = scoped.isEmpty ? ", scope empty" : scoped.allSatisfy(\.isWhitespace) ? ", scope whitespace only" : ", scope has no letters"
+        return "focused \(role)\(subrole)" + (classes.isEmpty ? "" : " .\(classes)")
+            + ", \(children) child(ren), surface \(type(of: snap.surface))"
+            + ", text \((snap.text as NSString).length) chars\(blank), AXValue \(rawLength), AXNumberOfCharacters \(count)"
+            + ", selection \(selection), scope \(scope.location)+\(scope.length)"
+            + ", focus now: \(focusDescription(pid: snap.pid))"
+    }
+
     /// Replaces `range` (which must still contain `original`) with `replacement` in `el`.
     ///
     /// Success means: the field changed, and everything up to the end of the replacement is what we expect.
@@ -485,13 +515,20 @@ enum AX {
     static func replace(in el: AXUIElement, pid: pid_t, range: NSRange, original: String, replacement: String,
                         pasteOnly: Bool = false, beforeKeystroke: () -> Void = {},
                         normalize: @escaping (String) -> String = { $0 },
-                        focusHolders: [AXUIElement] = [], onUntouched: () -> Void = {}) -> Bool {
+                        focusHolders: [AXUIElement] = [], access: FieldAccess? = nil,
+                        onUntouched: () -> Void = {}) -> Bool {
+        // How the field is read and selected: `AX.text` / `AX.select` on `el`, or the surface's own (`access`).
+        let readRaw: () -> String? = access?.read ?? { text(el) }
+        let selectRange: (NSRange, String) -> Bool = access?.select ?? { select(el, $0, in: $1) }
+        let waitForField = { (timeout: TimeInterval, done: (String?) -> Bool) -> Bool in
+            waitForValue(el, timeout: timeout, read: readRaw, until: done)
+        }
         // What the field holds, as the caller compares it (`normalize`: a surface whose app swaps equivalent
         // characters by itself; the identity for every other field).
-        let read = { text(el).map(normalize) }
+        let read = { readRaw().map(normalize) }
         let tag = "edit @\(range.location)+\(range.length) \(Log.pair(original, replacement))"
         lastPasteBlocked = false
-        guard let raw = text(el) else {
+        guard let raw = readRaw() else {
             Log.write("\(tag): can't read value")
             return false
         }
@@ -514,14 +551,14 @@ enum AX {
         // A field of a kind that already ignored the Accessibility write and took the paste (Slack) pastes at once.
         let kind = PasteOnly.kind(of: el, pid: pid)
         let learnedPasteOnly = PasteOnly.contains(kind)
-        if !pasteOnly, !learnedPasteOnly, !isEditableWebArea(el), !neverWritesByAccessibility(pid: pid) {
+        if !pasteOnly, access == nil, !learnedPasteOnly, !isEditableWebArea(el), !neverWritesByAccessibility(pid: pid) {
             // The selection is proven (its text is `original`) before anything is written: Chrome's offsets can
             // land elsewhere while reading back as the range asked for.
-            triedAccessibility = select(el, range, in: raw)
+            triedAccessibility = selectRange(range, raw)
             written = triedAccessibility && setSelectedText(el, replacement)
             // The value decides, not the AX result: some apps (Telegram) apply the write and still return an
             // error. `applied` is the same strict check either way; a reported failure just gets a shorter wait.
-            if waitForValue(el, timeout: written ? 1.0 : 0.3, until: { applied($0.map(normalize)) }) {
+            if waitForField(written ? 1.0 : 0.3, { applied($0.map(normalize)) }) {
                 Log.write("\(tag): ok (accessibility" + (written ? ")" : ", though the app reported an error)"))
                 return true
             }
@@ -546,7 +583,7 @@ enum AX {
             onUntouched()
             return false
         }
-        guard select(el, range, in: raw) else {
+        guard selectRange(range, raw) else {
             Log.write("\(tag): write=\(written), field unchanged, and can't select the range for the paste fallback")
             onUntouched()
             return false
@@ -555,14 +592,14 @@ enum AX {
         if replacement.isEmpty {
             guard range.length > 0 else { return true }
             postKey(51)  // Delete removes the selected range
-            ok = waitForValue(el, timeout: 1.5, until: { applied($0.map(normalize)) })
+            ok = waitForField(1.5, { applied($0.map(normalize)) })
         } else {
             // A second paste route runs only after a grace period with the field exactly as before (a slow app may
             // still take the first paste), then with the field focused, in front, and the range selected and proven
             // again. One paste changes the length by exactly this much; a second route must match it.
             let expectedLength = bns.length - range.length + (replacement as NSString).length
             let settle: () -> PasteSettle = {
-                guard waitForValue(el, timeout: 1.0, until: { $0.map(normalize) != before }) else { return .quiet }
+                guard waitForField(1.0, { $0.map(normalize) != before }) else { return .quiet }
                 return applied(read()) ? .landedLate : .changed
             }
             let readyForSecondTry: () -> Bool = {
@@ -574,14 +611,14 @@ enum AX {
                     Log.write("\(tag): another app came to the front after the paste (\(frontmostName())); no second try")
                     return false
                 }
-                guard waitForFocus(el, pid: pid, timeout: 0.3, orHolders: focusHolders), select(el, range, in: raw) else {
+                guard waitForFocus(el, pid: pid, timeout: 0.3, orHolders: focusHolders), selectRange(range, raw) else {
                     Log.write("\(tag): the field lost its focus or selection after the paste; no second try")
                     return false
                 }
                 return true
             }
             ok = paste(replacement, pid: pid, tag: tag,
-                       landed: { waitForValue(el, timeout: 1.5, until: { applied($0.map(normalize)) }) },
+                       landed: { waitForField(1.5, { applied($0.map(normalize)) }) },
                        settle: settle, readyForSecondTry: readyForSecondTry,
                        onePaste: { read().map { ($0 as NSString).length == expectedLength } ?? false })
         }

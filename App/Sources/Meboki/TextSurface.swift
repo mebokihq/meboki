@@ -200,9 +200,10 @@ protocol SurfaceStrategy {
 enum SurfaceResolver {
     /// Tried in order.
     /// `DormantCanvasStrategy` comes first: it only takes an empty scroll area, and hands the element it finds after
-    /// waking the app back to this list.
+    /// waking the app back to this list. `MarkerEditorStrategy` comes last: it only takes a read-only web area.
     static let strategies: [SurfaceStrategy] = [DormantCanvasStrategy(), MirrorStrategy(), SiblingParagraphsStrategy(),
-                                                NestedBlocksStrategy(), GeckoBlocksStrategy(), MonacoStrategy()]
+                                                NestedBlocksStrategy(), GeckoBlocksStrategy(), MonacoStrategy(),
+                                                MarkerEditorStrategy()]
 
     static func surface(for focused: AXUIElement, pid: pid_t) -> TextSurface {
         for s in strategies {
