@@ -61,6 +61,7 @@ final class ToastPanel {
         let root = ToastRoot(content: content, dismiss: { [weak self] in self?.hide() }, appear: appear)
         let size = hosted.setRoot(root)
         hosted.place(shapeOrigin: PanelGeometry.origin(for: size, field: field, gap: 14))
+        hosted.raiseAboveTarget()
         panel.alphaValue = 1
         if !wasVisible {
             panel.orderFrontRegardless()

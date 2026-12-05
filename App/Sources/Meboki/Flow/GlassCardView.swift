@@ -242,6 +242,7 @@ final class CardPanel {
         let origin = word.map { PanelGeometry.origin(for: size, field: $0, gap: 10, dx: -16) }
             ?? PanelGeometry.origin(for: size, field: field, gap: 10)
         hosted.place(shapeOrigin: origin, animated: morph)
+        hosted.raiseAboveTarget()
         if !wasVisible {
             panel.alphaValue = 1
             panel.orderFrontRegardless()

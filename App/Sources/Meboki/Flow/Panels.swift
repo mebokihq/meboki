@@ -2,6 +2,40 @@ import AppKit
 import MebokiCore
 import SwiftUI
 
+extension NSWindow.Level {
+    /// Underlines: above `.floating` and one step above the window being typed in, so they show over text in
+    /// apps whose own window floats (SideNotes raises its side panel to the menu-bar level while it's active).
+    @MainActor static var mebokiUnderlines: NSWindow.Level {
+        NSWindow.Level(rawValue: max(NSWindow.Level.floating.rawValue, TargetWindowLevel.current()) + 1)
+    }
+    /// The card, bubble and toasts: one step above the underlines.
+    @MainActor static var mebokiPopup: NSWindow.Level { NSWindow.Level(rawValue: mebokiUnderlines.rawValue + 1) }
+}
+
+/// The highest window level of the frontmost app (the one being typed in), below `.statusBar` so its own
+/// menu-bar items don't count. Cached briefly: the underlines ask on every redraw.
+@MainActor
+enum TargetWindowLevel {
+    private static var cached: (pid: pid_t, level: Int, at: Date)?
+
+    static func current() -> Int {
+        guard let app = NSWorkspace.shared.frontmostApplication,
+              app.processIdentifier != ProcessInfo.processInfo.processIdentifier else { return 0 }
+        let pid = app.processIdentifier
+        if let c = cached, c.pid == pid, Date().timeIntervalSince(c.at) < 0.5 { return c.level }
+        let list = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID)
+            as? [[String: Any]] ?? []
+        let cap = NSWindow.Level.statusBar.rawValue
+        let level = list.lazy
+            .filter { ($0[kCGWindowOwnerPID as String] as? pid_t) == pid }
+            .compactMap { $0[kCGWindowLayer as String] as? Int }
+            .filter { $0 < cap }
+            .max() ?? 0
+        cached = (pid, level, Date())
+        return level
+    }
+}
+
 /// Accepts key events (Return / Tab / Esc / arrows) without activating Meboki, so the target app stays
 /// frontmost and ⌘Z there still undoes a fix.
 final class KeyPanel: NSPanel {
@@ -13,7 +47,7 @@ final class FirstMouseHostingView<Content: View>: NSHostingView<Content> {
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
 }
 
-/// The card or toast window: borderless, transparent, non-activating, floating, on every Space. The SwiftUI
+/// The card or toast window: borderless, transparent, non-activating, above floating windows, on every Space. The SwiftUI
 /// content draws its own glass and shadow, so the window is larger than the visible shape by
 /// `PanelGeometry.inset` on each side.
 ///
@@ -33,7 +67,7 @@ final class HostedPanel<Content: View> {
         panel.backgroundColor = .clear
         panel.hasShadow = false
         panel.isFloatingPanel = true
-        panel.level = .floating
+        panel.level = .mebokiPopup  // raised again on each show (`raiseAboveTarget`)
         panel.hidesOnDeactivate = false
         panel.isReleasedWhenClosed = false
         panel.becomesKeyOnlyIfNeeded = false
@@ -44,6 +78,9 @@ final class HostedPanel<Content: View> {
         host.sizingOptions = [.intrinsicContentSize]
         panel.contentView = host
     }
+
+    /// Puts the panel above the window being typed in; call before ordering it front.
+    func raiseAboveTarget() { panel.level = .mebokiPopup }
 
     /// Replaces the content, sizes the window to it, and returns the size of the visible shape (no inset).
     @discardableResult

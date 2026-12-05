@@ -34,8 +34,8 @@ final class UnderlineOverlay {
         panel.backgroundColor = .clear
         panel.hasShadow = false
         panel.ignoresMouseEvents = true
-        // Above normal windows, below the card and toasts (`.floating`).
-        panel.level = NSWindow.Level(rawValue: NSWindow.Level.floating.rawValue - 1)
+        // Above normal and floating windows, below the card and toasts.
+        panel.level = .mebokiUnderlines
         panel.hidesOnDeactivate = false
         panel.isReleasedWhenClosed = false
         panel.animationBehavior = .none
@@ -79,7 +79,9 @@ final class UnderlineOverlay {
         // Nothing changed (a re-check that found the same fixes, a relayout after typing that moved nothing):
         // no repaint.
         if !wasStale, panel.isVisible, panel.alphaValue == 1, panel.frame == frame, self.clip == clip,
-           view.marks == marks { return }
+           view.marks == marks, panel.level == .mebokiUnderlines { return }
+        let level = NSWindow.Level.mebokiUnderlines
+        if panel.level != level { panel.level = level }
         if panel.frame != frame { panel.setFrame(frame, display: false) }
         self.clip = clip
         view.clip = clip.offsetBy(dx: -frame.minX, dy: -frame.minY)

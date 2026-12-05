@@ -306,6 +306,7 @@ final class BubblePanel {
         lastTip = tip
         hosted.setRoot(BubbleRoot(state: state, tip: tip, actions: actions, appear: appear, morph: morph))
         hosted.place(shapeOrigin: origin, animated: morph)
+        hosted.raiseAboveTarget()
         if !wasVisible {
             panel.alphaValue = 1
             panel.orderFrontRegardless()
