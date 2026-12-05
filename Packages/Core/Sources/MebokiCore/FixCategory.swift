@@ -63,6 +63,9 @@ public enum FixClassifier {
         case .clarity:
             return String(localized: "The word “\(old)” is repeated.")
         case .punctuation:
+            if SerialComma.change(edit, in: text) > 0 {
+                return String(localized: "Add the Oxford comma before the last item in the list.")
+            }
             return String(localized: "“\(punctuationContext(edit, in: text))” needs different punctuation.")
         case .spelling:
             if old.lowercased() == new.lowercased() {

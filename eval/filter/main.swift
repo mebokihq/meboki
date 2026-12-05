@@ -113,7 +113,8 @@ if CommandLine.arguments.contains("--false-fixes") {
             variant: EnglishVariant(rawValue: o["variant"] as? String ?? "US") ?? .us,
             level: CheckLevel(rawValue: o["level"] as? String ?? "full") ?? .full,
             casual: o["casual"] as? Bool ?? false,
-            protectTokens: o["protect"] as? Bool ?? true)
+            protectTokens: o["protect"] as? Bool ?? true,
+            oxfordComma: o["oxford"] as? Bool ?? false)
         var steps = obj["steps"] as? [[String: Any]] ?? []
         if steps.isEmpty, let input = obj["input"] as? String, let output = obj["output"] as? String,
            let expected = obj["expected"] as? String {
@@ -154,7 +155,8 @@ while let line = readLine(strippingNewline: true) {
         variant: EnglishVariant(rawValue: obj["variant"] as? String ?? "US") ?? .us,
         level: CheckLevel(rawValue: obj["level"] as? String ?? "full") ?? .full,
         casual: obj["casual"] as? Bool ?? false,
-        protectTokens: obj["protect"] as? Bool ?? false)
+        protectTokens: obj["protect"] as? Bool ?? false,
+        oxfordComma: obj["oxford"] as? Bool ?? false)
     // The app checks trimmed paragraphs (ProofreadEngine.chunks); dataset items are single trimmed lines.
     let final: String, verdict: String
     if obj["unfiltered"] as? Bool ?? false {

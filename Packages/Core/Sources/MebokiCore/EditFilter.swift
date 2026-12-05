@@ -7,7 +7,7 @@ import Foundation
 /// - `casualText` (casual mode) restyles the model's whole corrected text before the diff.
 /// - `apply` filters the diff's edits: changes that are never right (`dropNoise`: numbers, quote style,
 ///   spacing) → protected tokens → US/UK respelling (`SpellingVariant`) → chat slang → British collective
-///   nouns (UK) → casual lowercase starts → check level.
+///   nouns (UK) → casual lowercase starts → Oxford comma → check level.
 public enum EditFilter {
     /// The edits of one chunk with the settings applied. `protected`: protected ranges relative to `chunk`.
     public static func apply(_ edits: [Edit], in chunk: String, options: CheckOptions, protected: [NSRange]) -> [Edit] {
@@ -21,7 +21,8 @@ public enum EditFilter {
                 guard let c = keepLowercaseStarts(e) else { return [] }
                 e = c
             }
-            return filter(e, level: options.level, in: chunk)
+            return keepParts(of: e, in: chunk) { allowsSerialComma($0, in: chunk, oxford: options.oxfordComma) }
+                .flatMap { filter($0, level: options.level, in: chunk) }
         }
     }
 
@@ -319,6 +320,15 @@ public enum EditFilter {
         guard let w = word.first, let o = original.first, w.isUppercase, o.isLowercase,
               String(w).lowercased() == String(o) else { return word }
         return String(o) + word.dropFirst()
+    }
+
+    // MARK: Oxford comma
+
+    /// With `oxford` off the edit doesn't add a serial comma, with `oxford` on it doesn't remove one
+    /// (`SerialComma`). Other edits pass.
+    static func allowsSerialComma(_ edit: Edit, in chunk: String, oxford: Bool) -> Bool {
+        let change = SerialComma.change(edit, in: chunk)
+        return oxford ? change >= 0 : change <= 0
     }
 
     // MARK: Check level

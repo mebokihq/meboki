@@ -83,7 +83,7 @@ enum SettingsPane: String, CaseIterable, Identifiable {
         case .appearance: ["Interface language", "Language", "English", "Deutsch", "Color tone", "Colors", "Vivid", "Eased", "Muted", "Dusty", "Bright", "Theme", "Preview", "Opacity", "Transparency", "Transparent", "Solid", "Glass", "Underline", "Wave", "Wavy", "Curvy", "Flat"]
         case .writing:
             ["English variant", "US", "UK", "Check for", "Spelling", "Grammar", "Casual mode in chat apps",
-             "Protect names, code and links", "Explain each fix", "Skip text that isn't English", "Language"]
+             "Protect names, code and links", "Oxford comma", "Serial comma", "Explain each fix", "Skip text that isn't English", "Language"]
         case .models: ["Model", "Apple Intelligence", "Built in", "Gemma", "Download", "Show models folder",
                        "Hugging Face", "Cloud", "API key", "BYOK", "OpenRouter", "OpenAI", "Claude", "GPT"]
         case .apps: ["Check text in", "Casual", "Manual", "Off", "Add App", "Skipped by default", "Skip", "Terminal",

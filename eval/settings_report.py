@@ -8,10 +8,11 @@ for UK). Each reply goes through `ProofreadEngine.process` (judge → diff → e
 
 Rows:
   baseline   US prompt, PostFilter only (no edit filters): must equal guard.py's guarded scores
-  default    US, Full, protect on, casual off (what a non-chat app gets out of the box)
+  default    US, Full, protect on, casual off, Oxford comma off (what a non-chat app gets out of the box)
   UK         UK prompt (+ the same filters)
   casual     US, casual on (chat apps, or an app set to Casual)
   grammar / spelling   check levels
+  oxford     US, Oxford comma on (keeps added serial commas, drops removed ones)
 """
 import json, glob, os, subprocess, sys
 
@@ -32,6 +33,7 @@ CONFIGS = [
     ("grammar", "fewshot", dict(variant="US", level="grammar", casual=False, protect=True)),
     ("spelling", "fewshot", dict(variant="US", level="spelling", casual=False, protect=True)),
     ("no-protect", "fewshot", dict(variant="US", level="full", casual=False, protect=False)),
+    ("oxford", "fewshot", dict(variant="US", level="full", casual=False, protect=True, oxford=True)),
 ]
 KINDS = [("err", 45), ("ok", 22), ("casual", 6), ("edge", 7), ("uk_ok", 8), ("uk_err", 6), ("chat", 8),
          ("chat_err", 6), ("level", 7), ("protect", 7)]
@@ -52,7 +54,7 @@ def run_tool(items):
         if o.get("unfiltered"):
             o = dict(o, protect=False)
         lines.append(json.dumps({"input": inp, "output": out, "variant": o["variant"], "level": o["level"],
-                                 "casual": o["casual"], "protect": o["protect"], "unfiltered": o.get("unfiltered", False)},
+                                 "casual": o["casual"], "protect": o["protect"], "oxford": o.get("oxford", False), "unfiltered": o.get("unfiltered", False)},
                                 ensure_ascii=False))
     p = subprocess.run([TOOL], input="\n".join(lines) + "\n", capture_output=True, text=True, check=True)
     return [json.loads(l)["final"] for l in p.stdout.splitlines()]

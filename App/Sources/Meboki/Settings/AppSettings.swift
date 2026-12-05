@@ -65,6 +65,7 @@ final class AppSettings: ObservableObject {
         checkLevel = CheckLevel(rawValue: defaults.string(forKey: Key.checkLevel) ?? "") ?? .full
         casualMode = defaults.object(forKey: Key.casualMode) as? Bool ?? true
         protectTokens = defaults.object(forKey: Key.protectTokens) as? Bool ?? true
+        oxfordComma = defaults.object(forKey: Key.oxfordComma) as? Bool ?? false
         skipNonEnglish = defaults.object(forKey: Key.skipNonEnglish) as? Bool ?? false
         underlineAsYouType = defaults.object(forKey: Key.underlineAsYouType) as? Bool ?? true
         var modes = (defaults.dictionary(forKey: Key.appModes) as? [String: String] ?? [:])
@@ -120,6 +121,7 @@ final class AppSettings: ObservableObject {
         static let checkLevel = "checkLevel"
         static let casualMode = "casualMode"
         static let protectTokens = "protectTokens"
+        static let oxfordComma = "oxfordComma"
         static let skipNonEnglish = "skipNonEnglish"
         static let underlineAsYouType = "underlineAsYouType"
         static let legacyPausedApps = "pausedApps"
@@ -177,6 +179,12 @@ final class AppSettings: ObservableObject {
     /// Protect names, code and links (`ProtectedTokens`). Default on.
     @Published var protectTokens: Bool {
         didSet { defaults.set(protectTokens, forKey: Key.protectTokens) }
+    }
+
+    /// Oxford comma (`CheckOptions.oxfordComma`): off drops fixes that add a serial comma, on drops fixes
+    /// that remove one. Default off.
+    @Published var oxfordComma: Bool {
+        didSet { defaults.set(oxfordComma, forKey: Key.oxfordComma) }
     }
 
     /// Skip text that isn't English (`LanguageGate`): it's never sent to the model. Default off.
@@ -462,7 +470,7 @@ final class AppSettings: ObservableObject {
     /// What a check in `bundleID` uses (design_code.md §8.2, §8.4).
     func checkOptions(for bundleID: String?) -> CheckOptions {
         CheckOptions(variant: englishVariant, level: effectiveCheckLevel, casual: isCasual(bundleID), protectTokens: protectTokens,
-                     englishOnly: skipNonEnglish)
+                     oxfordComma: oxfordComma, englishOnly: skipNonEnglish)
     }
 
     /// Remembers an app the user checked in, for Settings › Apps.

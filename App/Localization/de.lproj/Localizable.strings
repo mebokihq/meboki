@@ -757,6 +757,9 @@
 "UK" = "UK";
 "Casual mode in chat apps" = "Lockerer Modus in Chat-Apps";
 "Protect names, code and links" = "Namen, Code und Links schützen";
+"Oxford comma" = "Oxford-Komma";
+"Add the Oxford comma before the last item in the list." = "Oxford-Komma vor dem letzten Element der Aufzählung setzen.";
+"Serial comma" = "Serielles Komma";
 "Explain each fix" = "Jede Korrektur erklären";
 "Skip text that isn't English" = "Nicht-englischen Text überspringen";
 "Apple Intelligence" = "Apple Intelligence";
@@ -857,6 +860,7 @@
 "Other languages aren't sent to the model" = "Andere Sprachen werden nicht ans Modell gesendet";
 "Leaves lowercase starts and missing periods alone" = "Ignoriert kleingeschriebene Satzanfänge und fehlende Punkte";
 "Never rewrites @mentions, `code` or URLs" = "Ändert niemals @Erwähnungen, `Code` oder URLs";
+"Suggests a comma before the last “and” in a list" = "Schlägt ein Komma vor dem letzten „and“ einer Aufzählung vor";
 "Shows a one-line reason in the popup" = "Zeigt eine einzeilige Begründung im Popup";
 "Download %@" = "%@ laden";
 "Released %@" = "Veröffentlicht am %@";

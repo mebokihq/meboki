@@ -247,6 +247,66 @@ func fixed(_ input: String, _ output: String, _ options: CheckOptions) -> String
     }
 }
 
+@Suite struct OxfordCommaTests {
+    let off = CheckOptions(), on = CheckOptions(oxfordComma: true)
+
+    @Test func offDropsAnAddedSerialComma() {
+        #expect(fixed("I bought apples, pears and plums.", "I bought apples, pears, and plums.", off)
+            == "I bought apples, pears and plums.")
+        #expect(fixed("Pick red, green or blue.", "Pick red, green, or blue.", off) == "Pick red, green or blue.")
+        // The other fixes in the same reply stay.
+        #expect(fixed("I buyed apples, pears and plums.", "I bought apples, pears, and plums.", off)
+            == "I bought apples, pears and plums.")
+        #expect(fixed("I bought apples, pears and plums.", "I bought apples, pears, and plums.", on)
+            == "I bought apples, pears, and plums.")
+    }
+
+    @Test func onKeepsTheModelsSerialComma() {
+        #expect(fixed("My sister want snacks, water or juice.", "My sister wants snacks, water, or juice.", on)
+            == "My sister wants snacks, water, or juice.")
+        #expect(fixed("My sister want snacks, water or juice.", "My sister wants snacks, water, or juice.", off)
+            == "My sister wants snacks, water or juice.")
+        // Gemma's real replies (E4B, 2026-12-05): the list comma goes, the intro and clause commas stay.
+        #expect(fixed("For the trip I packed shirts, socks and a jacket.",
+                      "For the trip, I packed shirts, socks, and a jacket.", off)
+            == "For the trip, I packed shirts, socks and a jacket.")
+        #expect(fixed("I bought apples, pears and plums and my sister want to bring snacks, water or juice.",
+                      "I bought apples, pears, and plums, and my sister wants to bring snacks, water, or juice.", off)
+            == "I bought apples, pears and plums, and my sister wants to bring snacks, water or juice.")
+        #expect(fixed("The team fixed the login bug, updated the docs and released version 2.",
+                      "The team fixed the login bug, updated the docs, and released version 2.", off)
+            == "The team fixed the login bug, updated the docs and released version 2.")
+        // Casual mode leaves punctuation as written either way.
+        #expect(fixed("got apples, pears and plums", "Got apples, pears, and plums.", CheckOptions(casual: true, oxfordComma: true))
+            == "got apples, pears and plums")
+    }
+
+    @Test func reasonNamesTheOxfordComma() {
+        let text = "I bought apples, pears and plums."
+        guard case .edits(let e) = ProofreadEngine.process(chunk: text, rawOutput: "I bought apples, pears, and plums.",
+                                                            options: on), let fix = e.first
+        else { Issue.record("no fix"); return }
+        #expect(FixClassifier.reason(for: fix, category: .punctuation, in: text)
+            == "Add the Oxford comma before the last item in the list.")
+    }
+
+    @Test func onDropsARemovedSerialComma() {
+        #expect(fixed("We met Ann, Bob, and Carl.", "We met Ann, Bob and Carl.", on) == "We met Ann, Bob, and Carl.")
+        #expect(fixed("We met Ann, Bob, and Carl.", "We met Ann, Bob and Carl.", off) == "We met Ann, Bob and Carl.")
+    }
+
+    @Test func otherCommasAreNotSerialCommas() {
+        // A comma that joins two clauses, or one with no list before it.
+        #expect(fixed("After lunch, we walked home and she cooked.", "After lunch, we walked home, and she cooked.", off)
+            == "After lunch, we walked home, and she cooked.")
+        #expect(fixed("I called him and he came.", "I called him, and he came.", off) == "I called him, and he came.")
+        #expect(fixed("Tea and cake are ready.", "Tea, and cake are ready.", off) == "Tea, and cake are ready.")
+        #expect(fixed("However the plan, which was long and dull worked.",
+                      "However, the plan, which was long and dull, worked.", off)
+            == "However, the plan, which was long and dull, worked.")
+    }
+}
+
 @Suite struct CheckLevelTests {
     func run(_ input: String, _ output: String, _ level: CheckLevel) -> String {
         fixed(input, output, CheckOptions(level: level))

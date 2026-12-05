@@ -2,7 +2,7 @@ import MebokiCore
 import SwiftUI
 
 /// Settings › Writing (design_code.md §8.2). English variant picks the session's prompt; Check for, Casual
-/// mode and Protect are post-filters in Core (`CheckOptions`, `EditFilter`, stage 9, eval in PLAN.md §2).
+/// mode, Oxford comma and Protect are post-filters in Core (`CheckOptions`, `EditFilter`, stage 9, eval in PLAN.md §2).
 /// Each check reads them, so a change applies to the next check. Explain each fix is UI-only. Skip text that
 /// isn't English keeps such text from the model (`LanguageGate`, eval in PLAN.md §2).
 struct WritingPane: View {
@@ -33,6 +33,10 @@ struct WritingPane: View {
                 SettingsRow("Casual mode in chat apps", subtitle: "Leaves lowercase starts and missing periods alone") {
                     SettingsSwitch(isOn: $settings.casualMode, label: "Casual mode in chat apps")
                         .licenceLocked(.casualMode)
+                }
+                SettingsDivider()
+                SettingsRow("Oxford comma", subtitle: "Suggests a comma before the last “and” in a list") {
+                    SettingsSwitch(isOn: $settings.oxfordComma, label: "Oxford comma")
                 }
                 SettingsDivider()
                 SettingsRow("Protect names, code and links", subtitle: "Never rewrites @mentions, `code` or URLs") {

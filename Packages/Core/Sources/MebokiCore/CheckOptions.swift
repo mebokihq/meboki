@@ -30,6 +30,10 @@ public struct CheckOptions: Sendable, Equatable {
     /// Drop edits that touch URLs, emails, @mentions, #tags, `code`, paths, identifiers, emoji and
     /// non-Latin words (`ProtectedTokens`).
     public var protectTokens: Bool
+    /// The serial (Oxford) comma before the "and" or "or" that ends a list of three or more. Off: an edit
+    /// that only adds one is dropped; on: an edit that only removes one is dropped (`EditFilter`).
+    /// Settings › Writing › "Oxford comma", default off.
+    public var oxfordComma: Bool
     /// Text that isn't English (`LanguageGate`) is never sent to the model, and edits that touch it are
     /// dropped. Settings › Writing › "Skip text that isn't English", default off.
     public var englishOnly: Bool
@@ -37,7 +41,8 @@ public struct CheckOptions: Sendable, Equatable {
     public var groupRewrites: Bool
 
     public init(variant: EnglishVariant = .us, level: CheckLevel = .full, casual: Bool = false, protectTokens: Bool = true,
-                englishOnly: Bool = false, groupRewrites: Bool = true) {
+                oxfordComma: Bool = false, englishOnly: Bool = false, groupRewrites: Bool = true) {
+        self.oxfordComma = oxfordComma
         self.groupRewrites = groupRewrites
         self.variant = variant
         self.level = level
