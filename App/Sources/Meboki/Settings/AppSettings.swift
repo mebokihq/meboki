@@ -282,8 +282,8 @@ final class AppSettings: ObservableObject {
         }
     }
 
-    /// Settings › Appearance: how curvy the wavy underline is, 0 (flattest, still wavy) … 1 (standard, the
-    /// default). Sets `DS.underlineCurve`, read when the underline overlay draws.
+    /// Settings › Appearance: how curvy the wavy underline is, 0 (flattest, still wavy, the default) … 1
+    /// (the full wave). Sets `DS.underlineCurve`, read when the underline overlay draws.
     @Published var underlineCurve: Double {
         didSet {
             DS.underlineCurve = underlineCurve

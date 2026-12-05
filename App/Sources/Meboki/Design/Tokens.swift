@@ -136,10 +136,10 @@ extension DS {
 // MARK: - Underline wave (Settings › Appearance)
 
 extension DS {
-    /// How curvy the wavy underline is, 0 (flattest, still wavy) … 1 (the standard wave, the default). Set on the
-    /// main actor by `AppSettings.underlineCurve`; read when underlines are drawn.
+    /// How curvy the wavy underline is, 0 (flattest, still wavy, the default) … 1 (the full wave). Set on
+    /// the main actor by `AppSettings.underlineCurve`; read when underlines are drawn.
     nonisolated(unsafe) static var underlineCurve: Double = underlineCurveDefault
-    static let underlineCurveDefault = 1.0
+    static let underlineCurveDefault = 0.0
 
     /// Wave amplitude: 1.5 pt at 100 %, 0.4 pt at 0 % (never a straight line).
     static func waveAmplitude(_ c: Double = underlineCurve) -> CGFloat { 0.4 + 1.1 * CGFloat(min(1, max(0, c))) }
