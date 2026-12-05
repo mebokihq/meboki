@@ -6,8 +6,8 @@
       {
         "kind": "fixed",
         "symbol": "arrow.clockwise",
-        "title": "No more two copies after an update",
-        "body": "Updating Meboki while it was running could leave two copies of the app open at once, with doubled underlines and a Check text shortcut that stopped working. This version fixes that. If you still see doubled underlines after this update, quit Meboki and open it again once. From now on, updates take care of this themselves."
+        "title": "Underlines keep working after an update",
+        "body": "After an update, underlines could stop appearing and the Check text shortcut could stop responding, because the old and the new copy of Meboki were running side by side. This version fixes that. If underlines don't show after this update, quit Meboki and open it again once. From now on, updates take care of this themselves."
       },
       {
         "kind": "fixed",
