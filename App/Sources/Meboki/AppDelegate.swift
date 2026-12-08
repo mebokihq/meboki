@@ -511,6 +511,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         menu.addItem(NSMenuItem(title: String(localized: "Show Server Log"), action: #selector(showLog), keyEquivalent: ""))
         #if DEBUG
         menu.addItem(NSMenuItem(title: "Component Gallery (Debug)", action: #selector(showGallery), keyEquivalent: ""))
+        let languagesBeta = NSMenuItem(title: "Check Other Languages: Beta (Debug)", action: #selector(toggleLanguagesBeta), keyEquivalent: "")
+        languagesBeta.state = settings.checkLanguagesBeta ? .on : .off
+        menu.addItem(languagesBeta)
         menu.addItem(buildLicenceDebugMenu())
         #endif
         menu.addItem(.separator())
@@ -1414,7 +1417,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         settings.modelSource = .apple
         server.stop()
         Log.write("model: apple")
-        AppleIntelligence.prewarm(system: Prompt.system(for: settings.englishVariant))
+        AppleIntelligence.prewarm(system: Prompt.system(for: settings.promptChoice))
         refreshStatus()
         settingsWindow.model.showToast(.success, String(localized: "Checks now use \(AppleModel.displayName), on this Mac"))
     }
@@ -1473,7 +1476,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             return
         }
         let m = settings.cloudModel(for: provider)
-        let system = Prompt.system(for: settings.englishVariant)
+        let system = Prompt.system(for: settings.promptChoice)
         let sample = "She have two cat."
         model.cloudTest[provider] = .running
         Task { @MainActor in
@@ -1499,6 +1502,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     @objc private func showLog() { NSWorkspace.shared.open(ServerManager.logURL) }
     #if DEBUG
     @objc private func showGallery() { DesignGallery.show(activate: true) }
+    /// languages/PLAN.md stage 2: the shared prompt for all languages. The next check uses it.
+    @objc private func toggleLanguagesBeta(_ sender: NSMenuItem) {
+        settings.checkLanguagesBeta.toggle()
+        sender.state = settings.checkLanguagesBeta ? .on : .off
+        Log.write("languages beta \(settings.checkLanguagesBeta ? "on" : "off")")
+    }
     #endif
     @objc private func unloadModel() {
         server.unloadNow()

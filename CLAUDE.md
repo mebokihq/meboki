@@ -29,6 +29,7 @@ Quick start: `swift build && swift test`, then `Scripts/make-app.sh --install` t
 - **Popups** (Settings › General): glass card, anchored bubble, or island (a dark capsule under the menu bar that takes ⏎ ⇧⏎ ⇥ ← → Esc and passes other keys on). Card and bubble show messages and the done line as glass toasts.
 - **Menu bar:** left-click opens the popover (status, Check focused field, Pause in {App}, Check level, model row; the English variant is set only in Settings › Writing); right-click opens the debug menu.
 - **Settings** (⌘,): General, Appearance (Interface language `InterfaceLanguage`: the app's `AppleLanguages`, applies after Restart Meboki; `ColorTone`, `DS.tone`; popup opacity `DS.popupOpacity`, underline wave `DS.underlineCurve`), Writing, Models (local download with SHA-256 check; BYOK cloud), Apps (On / Casual / Manual / Off), Shortcuts, Privacy, Licence, About.
+- **Other languages (hidden, in progress):** `checkLanguagesBeta` (defaults key, DEBUG menu "Check Other Languages: Beta") switches every request to the shared prompt `Prompt.multi`; `germanVariant` (defaults key, default from the Mac's region) adds the Swiss line and drops ss → ß fixes. No UI yet. Language-aware filters run whatever the switch (`TextLanguage.swift`).
 - **Writing settings:** the English variant (US/UK) picks the prompt once per session. Check for, Casual mode and Protect names/code/links are post-filters on the reply (`EditFilter`), never prompt text. Oxford comma (default off) is one too: Gemma adds the serial comma to nearly every list; off drops those fixes, on keeps them and drops removals (`SerialComma`).
 - **Onboarding:** first launch opens the Welcome window (Accessibility with a live-detected grant, model download only on button press, sample check). Reopen from the right-click menu or Settings › About.
 - Windows the app opens on its own (notices, updates) never activate it, so the keyboard stays in the app being typed in.
@@ -127,7 +128,7 @@ App/Sources/Meboki/             menu-bar app (AppKit + SwiftUI), target "Meboki"
   SingleInstance.swift          at launch, quits any other running copy (app replaced on disk while open → Launch Services starts a second one); the copy launched last wins
   LegacyMigration.swift         one-time move of settings (dev.local.meboki, dev.local.proofreader) and of models, logs from pre-rename builds
 Packages/Core/Sources/MebokiCore/        pure Swift, no AppKit, unit-tested
-  Prompt.swift                  the benchmarked few-shot system prompt
+  Prompt.swift                  the benchmarked few-shot system prompt; `multi`, the shared prompt for English, German, Dutch, Italian and Spanish (behind the hidden `checkLanguagesBeta` switch), with scoped UK and Swiss German lines (`system(for: PromptChoice)`)
   LLMClient.swift               `Corrector` protocol; OpenAI-compatible chat client for llama-server; detects truncated replies
   AppleModel.swift              Apple's on-device model (macOS 26+, weak-linked `FoundationModels`): `AppleModelAvailability`, `AppleModelError` (fatal or skip), `AppleModelClient`, output cap and truncation rule
   ModelBackend.swift            `ModelSource` (local / apple / cloud), `ModelBackend.choose` (which backend a check uses, or why none), `freshInstallSource` (Apple's model as the fresh-install default)
@@ -152,8 +153,8 @@ Packages/Core/Sources/MebokiCore/        pure Swift, no AppKit, unit-tested
   SegmentMap.swift              a document made of several text fields (paragraph per element): joined text, document ↔ segment-local ranges
   TextLeafMap.swift             lines up a rich editor's static-text leaves with its AXValue (UTF-16), splits ranges into leaf-local pieces
   FixCategory.swift             diff classifier (spelling / grammar / clarity / punctuation) + reason templates
-  CheckOptions.swift            EnglishVariant, CheckLevel, CheckOptions (the settings a check uses)
-  EditFilter.swift              settings post-filters on edits: casual text, slang, UK collective nouns, Oxford comma, check level
+  CheckOptions.swift            EnglishVariant, GermanVariant, CheckLevel, PromptChoice (what picks the prompt and keys the sentence cache), CheckOptions (the settings a check uses)
+  EditFilter.swift              settings post-filters on edits: casual text, slang (English and German lists), UK collective nouns, Oxford comma (German: an added serial comma always goes), Swiss German ss, capitals and a final period added to German written in lowercase, check level
   SerialComma.swift             Oxford comma: spot an edit that only adds or removes a serial comma (plain-text list shape, precision-first)
   ProtectedTokens.swift         URLs, emails, @mentions, #tags, code, paths, identifiers, emoji, non-Latin words; `extra:` merges in the code blocks `CheckPipeline` / `ProofreadEngine` find once per check (off for a selection, `Scope.protectBlocks`)
   AppRules.swift                AppMode (on / casual / manual / off), the built-in skip list (terminals and code editors, password managers, remote desktops) with default modes, chat apps; CodeAppLearner (learned Manual: 3 code fields, no prose); the user's choice always wins

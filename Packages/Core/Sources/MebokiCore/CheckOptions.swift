@@ -6,6 +6,32 @@ public enum EnglishVariant: String, CaseIterable, Sendable {
     case us = "US", uk = "UK"
 }
 
+/// German spelling (languages/PLAN.md §2.5): Germany and Austria, or Switzerland (Swiss Standard German writes ss,
+/// never ß). Switzerland adds a line to the shared prompt and drops a fix that only turns ss into ß.
+public enum GermanVariant: String, CaseIterable, Sendable {
+    case standard = "DE", swiss = "CH"
+
+    /// The default for a Mac in `region` (an ISO region code): Switzerland and Liechtenstein write Swiss German.
+    public static func forRegion(_ region: String?) -> GermanVariant {
+        ["CH", "LI"].contains(region?.uppercased() ?? "") ? .swiss : .standard
+    }
+}
+
+/// What picks the session's system prompt (`Prompt.system(for:)`): the English variant, the shared prompt for
+/// all languages (`shared`, behind the hidden `checkLanguagesBeta` switch until it ships) and, with it, the German
+/// variant. Also the sentence cache's prompt key.
+public struct PromptChoice: Hashable, Sendable {
+    public var variant: EnglishVariant
+    public var shared: Bool
+    public var germanVariant: GermanVariant
+
+    public init(variant: EnglishVariant = .us, shared: Bool = false, germanVariant: GermanVariant = .standard) {
+        self.variant = variant
+        self.shared = shared
+        self.germanVariant = germanVariant
+    }
+}
+
 /// How much the check fixes (design_code.md §8.2 "Check for"). Applied by `EditFilter.allows` to the
 /// classified edits, so the prompt (and its cache) stays the same for every level.
 public enum CheckLevel: String, CaseIterable, Sendable {
@@ -18,9 +44,9 @@ public enum CheckLevel: String, CaseIterable, Sendable {
     case full
 }
 
-/// Settings that change a check. Only `variant` reaches the model (`Prompt.system(for:)`, fixed for a
-/// session); the rest are post-filters on the edits (`EditFilter`), so the prompt cache survives
-/// per-app changes such as Casual.
+/// Settings that change a check. Only `prompt` (English variant, shared prompt, German variant) reaches the model
+/// (`Prompt.system(for:)`, fixed for a session); the rest are post-filters on the edits (`EditFilter`), so the
+/// prompt cache survives per-app changes such as Casual.
 public struct CheckOptions: Sendable, Equatable {
     public var variant: EnglishVariant
     public var level: CheckLevel
@@ -39,9 +65,23 @@ public struct CheckOptions: Sendable, Equatable {
     public var englishOnly: Bool
     /// A sentence with many changes that belong together is one "Rewrite" fix (`RewriteDetector`).
     public var groupRewrites: Bool
+    /// The shared prompt for all languages (`Prompt.multi`) instead of the English one. Hidden switch
+    /// `checkLanguagesBeta` (languages/PLAN.md stage 2), default off.
+    public var sharedPrompt: Bool
+    /// German spelling: with `.swiss`, a fix that only turns ss into ß is dropped on German text, and the shared
+    /// prompt says so.
+    public var germanVariant: GermanVariant
+
+    /// What picks the system prompt.
+    public var prompt: PromptChoice {
+        PromptChoice(variant: variant, shared: sharedPrompt, germanVariant: sharedPrompt ? germanVariant : .standard)
+    }
 
     public init(variant: EnglishVariant = .us, level: CheckLevel = .full, casual: Bool = false, protectTokens: Bool = true,
-                oxfordComma: Bool = false, englishOnly: Bool = false, groupRewrites: Bool = true) {
+                oxfordComma: Bool = false, englishOnly: Bool = false, groupRewrites: Bool = true,
+                sharedPrompt: Bool = false, germanVariant: GermanVariant = .standard) {
+        self.sharedPrompt = sharedPrompt
+        self.germanVariant = germanVariant
         self.oxfordComma = oxfordComma
         self.groupRewrites = groupRewrites
         self.variant = variant

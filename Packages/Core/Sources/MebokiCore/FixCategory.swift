@@ -33,7 +33,9 @@ public enum FixCategory: String, CaseIterable, Sendable {
 ///    only ("i" → "I") is also spelling, with its own reason.
 /// 4. **Grammar:** everything else.
 public enum FixClassifier {
-    public static func classify(_ edit: Edit, in text: String) -> FixCategory {
+    /// `language`: the text's language (`LanguageDetector`); adds its grammar pairs and word endings (German
+    /// "das" → "dass" and "einen" → "einem" are grammar, not spelling).
+    public static func classify(_ edit: Edit, in text: String, language: TextLanguage = .unsure) -> FixCategory {
         let old = trimmed(edit.original), new = trimmed(edit.replacement)
 
         // A merged edit (`RewriteDetector`): several separate changes inside it.
@@ -49,7 +51,7 @@ public enum FixClassifier {
         }
 
         if isSingleWord(old), isSingleWord(new),
-           !isGrammarPair(old, new), !isInflection(old, new),
+           !isGrammarPair(old, new, language: language), !isInflection(old, new, language: language),
            isTypo(oldCore.lowercased(), newCore.lowercased()) {
             return .spelling
         }
@@ -121,15 +123,52 @@ public enum FixClassifier {
         return s
     }()
 
-    static func isGrammarPair(_ a: String, _ b: String) -> Bool {
-        grammarPairs.contains(key(a, b))
+    /// German pairs (languages/PLAN.md §4.2): words a writer mixes up that are a letter apart.
+    static let grammarPairsDE: Set<String> = {
+        let pairs: [(String, String)] = [
+            ("das", "dass"), ("seit", "seid"), ("wider", "wieder"), ("wird", "wirt"), ("den", "denn"), ("wen", "wenn"),
+            ("ihr", "ihm"), ("ihn", "ihm"), ("mal", "mahl"), ("dem", "den"), ("der", "den"), ("die", "der"),
+            ("das", "der"), ("das", "die"), ("ein", "eine"), ("ein", "einen"), ("wie", "als"), ("als", "wie"),
+            ("viel", "viele"), ("fiel", "viel"), ("wahr", "war"), ("seid", "seit"), ("end", "ent"), ("tot", "tod"),
+        ]
+        var s = Set<String>()
+        for (a, b) in pairs { s.insert(key(a, b)); s.insert(key(b, a)) }
+        return s
+    }()
+
+    static func isGrammarPair(_ a: String, _ b: String, language: TextLanguage = .unsure) -> Bool {
+        grammarPairs.contains(key(a, b)) || (language == .german && grammarPairsDE.contains(key(a, b)))
     }
 
     private static func key(_ a: String, _ b: String) -> String { alnum(a).lowercased() + "|" + alnum(b).lowercased() }
 
     /// One word is the other plus an inflectional suffix (shoe/shoes, go/goes, hear/hearing,
     /// try/tries): number, tense or form changed, which is grammar rather than spelling.
-    static func isInflection(_ a: String, _ b: String) -> Bool {
+    /// German endings (case, number, person: "einen" / "einem", "kleine" / "kleinen", "kommst" / "kommt").
+    static let endingsDE: Set<String> = ["", "e", "n", "m", "r", "s", "t", "en", "em", "er", "es", "st", "et", "te",
+                                         "ten", "est", "ern"]
+
+    static func isInflection(_ a: String, _ b: String, language: TextLanguage = .unsure) -> Bool {
+        if language == .german, isGermanInflection(a, b) { return true }
+        return isEnglishInflection(a, b)
+    }
+
+    /// Same stem, both endings German endings: a case, number or person change, which is grammar. Not when one
+    /// ending is the other with an "e" in front ("Fehlr" → "Fehler" is a typo, not an ending).
+    static func isGermanInflection(_ a: String, _ b: String) -> Bool {
+        let x = Array(normalize(a)), y = Array(normalize(b))
+        guard x != y else { return false }
+        var p = 0
+        while p < min(x.count, y.count), x[p] == y[p] { p += 1 }
+        guard p >= 3 else { return false }
+        let ra = String(x[p...]), rb = String(y[p...])
+        guard endingsDE.contains(ra), endingsDE.contains(rb) else { return false }
+        if !ra.isEmpty, rb == "e" + ra { return false }
+        if !rb.isEmpty, ra == "e" + rb { return false }
+        return true
+    }
+
+    static func isEnglishInflection(_ a: String, _ b: String) -> Bool {
         let x = normalize(a), y = normalize(b)
         let (short, long) = x.count <= y.count ? (x, y) : (y, x)
         guard short.count >= 2, short != long else { return false }

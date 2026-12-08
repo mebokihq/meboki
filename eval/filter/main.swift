@@ -4,7 +4,7 @@
 // stdin:  one JSON object per line: {"input", "output", "variant": "US"|"UK", "level": "spelling"|"grammar"|"full",
 //         "casual": bool, "protect": bool, "unfiltered": bool (PostFilter.judge only, the pre-stage-9 behavior),
 //         "lang": "en"|"de"|"nl"|"it"|"es"|"unsure"|other code (the input's language for the filters; missing:
-//         detected by `LanguageDetector`, as the app does)}
+//         detected by `LanguageDetector`, as the app does), "german": "DE"|"CH" (German variant)}
 // stdout: one JSON object per line: {"final": text after the kept edits, "verdict": "unchanged"|"rejected"|"edited",
 //         "lang": the language the filters used}
 //
@@ -14,7 +14,12 @@ import Foundation
 import MebokiCore
 
 if CommandLine.arguments.contains("--print-prompts") {
-    let data = try JSONSerialization.data(withJSONObject: ["US": Prompt.system(for: .us), "UK": Prompt.system(for: .uk)])
+    let data = try JSONSerialization.data(withJSONObject: [
+        "US": Prompt.system(for: .us), "UK": Prompt.system(for: .uk),
+        "multi": Prompt.system(for: PromptChoice(shared: true)),
+        "multi-uk": Prompt.system(for: PromptChoice(variant: .uk, shared: true)),
+        "multi-ch": Prompt.system(for: PromptChoice(shared: true, germanVariant: .swiss)),
+    ])
     FileHandle.standardOutput.write(data + Data("\n".utf8))
     exit(0)
 }
@@ -122,7 +127,8 @@ if CommandLine.arguments.contains("--rewrite") {
     exit(0)
 }
 // `--false-fixes`: replays eval/false_fixes.jsonl through `CheckPipeline` with a recorded-reply model.
-// stdin one case per line: {"id", "options"?: {"variant", "level", "casual", "protect", "oxford", "lang"}, and either
+// stdin one case per line: {"id", "options"?: {"variant", "level", "casual", "protect", "oxford", "shared" (the shared
+//   prompt: only the cache key here), "german": "DE"|"CH", "lang"}, and either
 //   "input", "output", "expected" (one check of one paragraph), or
 //   "steps": [{"text", "replies": {sent text: reply}, "expected", "typing"?: bool, "cursor"?: Int,
 //   "notSent"?: [substrings no text sent to the model may contain]}]
@@ -152,7 +158,9 @@ if CommandLine.arguments.contains("--false-fixes") {
             level: CheckLevel(rawValue: o["level"] as? String ?? "full") ?? .full,
             casual: o["casual"] as? Bool ?? false,
             protectTokens: o["protect"] as? Bool ?? true,
-            oxfordComma: o["oxford"] as? Bool ?? false)
+            oxfordComma: o["oxford"] as? Bool ?? false,
+            sharedPrompt: o["shared"] as? Bool ?? false,
+            germanVariant: GermanVariant(rawValue: o["german"] as? String ?? "DE") ?? .standard)
         var steps = obj["steps"] as? [[String: Any]] ?? []
         if steps.isEmpty, let input = obj["input"] as? String, let output = obj["output"] as? String,
            let expected = obj["expected"] as? String {
@@ -196,7 +204,8 @@ while let line = readLine(strippingNewline: true) {
         level: CheckLevel(rawValue: obj["level"] as? String ?? "full") ?? .full,
         casual: obj["casual"] as? Bool ?? false,
         protectTokens: obj["protect"] as? Bool ?? false,
-        oxfordComma: obj["oxford"] as? Bool ?? false)
+        oxfordComma: obj["oxford"] as? Bool ?? false,
+        germanVariant: GermanVariant(rawValue: obj["german"] as? String ?? "DE") ?? .standard)
     // The app checks trimmed paragraphs (ProofreadEngine.chunks); dataset items are single trimmed lines.
     let final: String, verdict: String
     let language = (obj["lang"] as? String).map(TextLanguage.init(code:)) ?? LanguageDetector.language(ofChunk: input)

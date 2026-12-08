@@ -1,6 +1,6 @@
 """Scores the Settings › Writing options (stage 9) on recorded model replies, using the app's own Core code.
 
-usage: settings_report.py RESULTS_DIR [model-substring ...]
+usage: settings_report.py RESULTS_DIR [model-substring ...] [--multi]
 
 Needs bench_ls.py runs with both prompts in RESULTS_DIR (`<label>__fewshot.json` for US, `<label>__fewshot-uk.json`
 for UK). Each reply goes through `ProofreadEngine.process` (judge → diff → edit filters) in the Swift tool
@@ -43,7 +43,8 @@ def build_tool():
     subprocess.run(["swift", "build", "--product", "meboki-eval-filter"], cwd=ROOT, check=True,
                    stdout=subprocess.DEVNULL)
     prompts = json.loads(subprocess.run([TOOL, "--print-prompts"], capture_output=True, text=True, check=True).stdout)
-    if prompts["US"] != PROMPTS["fewshot"] or prompts["UK"] != PROMPTS["fewshot-uk"]:
+    if prompts["US"] != PROMPTS["fewshot"] or prompts["UK"] != PROMPTS["fewshot-uk"] or any(
+            prompts[k] != PROMPTS[k] for k in ("multi", "multi-uk", "multi-ch")):
         sys.exit("bench.py prompts differ from Prompt.swift: fix one of them before trusting any number")
 
 
@@ -61,16 +62,21 @@ def run_tool(items):
 
 
 def main():
-    d = sys.argv[1]
-    show = sys.argv[2:]
+    # --multi: score the shared prompt's runs (`<label>__multi.json`, `<label>__multi-uk.json`) in place of
+    # fewshot / fewshot-uk, with the same configs.
+    multi = "--multi" in sys.argv
+    args = [a for a in sys.argv[1:] if a != "--multi"]
+    d = args[0]
+    show = args[1:]
     build_tool()
-    labels = sorted({os.path.basename(f).split("__")[0] for f in glob.glob(os.path.join(d, "*__fewshot-uk.json"))})
+    us, uk = ("multi", "multi-uk") if multi else ("fewshot", "fewshot-uk")
+    labels = sorted({os.path.basename(f).split("__")[0] for f in glob.glob(os.path.join(d, f"*__{uk}.json"))})
     header = f"{'model':24s} {'config':10s} | " + " | ".join(f"{k:>8s}" for k, _ in KINDS)
     print(header)
     for label in labels:
-        files = {p: json.load(open(os.path.join(d, f"{label}__{p}.json"))) for p in ("fewshot", "fewshot-uk")}
+        files = {p: json.load(open(os.path.join(d, f"{label}__{p}.json"))) for p in (us, uk)}
         for name, prompt, opts in CONFIGS:
-            rows = files[prompt]["rows"]
+            rows = files[us if prompt == "fewshot" else uk]["rows"]
             finals = run_tool([(r["input"], r["output"], opts) for r in rows])
             cells, misses = [], []
             for kind, total in KINDS:

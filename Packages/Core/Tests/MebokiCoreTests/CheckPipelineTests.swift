@@ -179,10 +179,10 @@ private let fixes = [("We was", "We were"), ("tomorow", "tomorrow"), ("dont", "d
 
     @Test func cacheEvictsLeastRecentlyUsed() {
         var c = CheckPipeline.Cache()
-        for i in 0..<10 { c.set(.init(variant: .us, text: "s\(i)"), .rejected, capacity: 8) }
+        for i in 0..<10 { c.set(.init(prompt: PromptChoice(), text: "s\(i)"), .rejected, capacity: 8) }
         #expect(c.count <= 8)
-        #expect(c.get(.init(variant: .us, text: "s9")) != nil)
-        #expect(c.get(.init(variant: .us, text: "s0")) == nil)
+        #expect(c.get(.init(prompt: PromptChoice(), text: "s9")) != nil)
+        #expect(c.get(.init(prompt: PromptChoice(), text: "s0")) == nil)
     }
 
     /// The model joined two sentences ("product. Like" → "product like"); each sentence's half is cached on its

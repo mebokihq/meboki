@@ -14,12 +14,31 @@ public enum SerialComma {
                                             "was", "were", "will", "can", "do", "does", "did", "have", "has", "had"]
     static let sentenceBreaks = CharacterSet(charactersIn: ".!?;:\n\r")
 
+    /// The conjunctions that end a list, per language with its own rule (English: Oxford comma setting; German: a
+    /// serial comma is never used, `EditFilter` drops an added one). languages/PLAN.md §4.2.
+    static let conjunctions: [TextLanguage: Set<String>] = [.english: ["and", "or"], .german: ["und", "oder"]]
+
+    /// German words after "und" / "oder" that may start a main clause ("…, und wir gehen", where a comma is
+    /// allowed), or an item too unclear to call (articles: "und die Kinder spielen"). Precision first: with one of
+    /// these after the conjunction, the comma counts as no serial comma and its fix stays.
+    static let clauseStartsDE: Set<String> = [
+        "ich", "du", "er", "sie", "es", "wir", "ihr", "man", "dann", "so", "auch", "nicht", "das", "dass", "der", "die",
+        "den", "dem", "des", "ein", "eine", "einen", "einem", "einer", "ist", "sind", "war", "waren", "wird", "werden",
+        "hat", "haben", "hatte", "kann", "können", "muss", "müssen", "soll", "will", "danach", "deshalb", "trotzdem",
+        "jetzt", "heute", "morgen", "da", "dort", "hier", "wenn", "weil", "ob", "wie", "was", "wer", "mein", "meine",
+        "dein", "deine", "sein", "seine", "unser", "unsere", "mir", "mich", "dir", "dich", "uns", "euch", "ihnen",
+    ]
+
+    static func clauseStarts(for language: TextLanguage) -> Set<String> {
+        language == .german ? clauseStartsDE : clauseStarts
+    }
+
     // MARK: Spotting a change
 
     /// +1 when the edit only adds a serial comma, −1 when it only removes one, 0 otherwise. A serial comma
     /// sits before "and" / "or" followed by a word that doesn't start a clause, with another comma earlier in
     /// the sentence and a short item (1–4 words) between them. Plain text rules, so it works on any reply.
-    static func change(_ e: Edit, in chunk: String) -> Int {
+    static func change(_ e: Edit, in chunk: String, language: TextLanguage = .english) -> Int {
         let oc = e.original.filter { $0 == "," }.count, rc = e.replacement.filter { $0 == "," }.count
         guard abs(rc - oc) == 1 else { return 0 }
         func bare(_ s: String) -> String {
@@ -42,23 +61,24 @@ public enum SerialComma {
         let ns = chunk as NSString, w = withComma as NSString
         let before = ns.substring(to: e.range.location) + w.substring(to: at)
         let after = w.substring(from: at + 1) + ns.substring(from: NSMaxRange(e.range))
-        return shapeFits(before: before, after: after) ? (added ? 1 : -1) : 0
+        return shapeFits(before: before, after: after, language: language) ? (added ? 1 : -1) : 0
     }
 
     /// The text around a comma (or the place for one) has a list's shape: a conjunction and a non-clause word
     /// after it; a word or closing mark before it; an earlier comma in the sentence with 1–4 words between.
-    static func shapeFits(before: String, after: String) -> Bool {
+    static func shapeFits(before: String, after: String, language: TextLanguage = .english) -> Bool {
+        let conj = conjunctions[language] ?? conjunctions[.english]!
         let next = after.split(whereSeparator: { $0.isWhitespace }).prefix(2).map { $0.lowercased() }
-        guard after.first?.isWhitespace == true, next.count == 2, next[0] == "and" || next[0] == "or",
+        guard after.first?.isWhitespace == true, next.count == 2, conj.contains(next[0]),
               let word = next[1].split(whereSeparator: { !$0.isLetter && !$0.isNumber }).first.map(String.init),
-              !clauseStarts.contains(word) else { return false }
+              !clauseStarts(for: language).contains(word) else { return false }
         guard let last = before.last, last.isLetter || last.isNumber || ")\"'”’".contains(last) else { return false }
         let sentence = sentenceTail(before)
         let items = sentence.split(separator: ",", omittingEmptySubsequences: false)
         guard items.count >= 2 else { return false }
         let item = items.last!.split(whereSeparator: { $0.isWhitespace })
         return (1...4).contains(item.count) && items.last!.first?.isWhitespace == true
-            && !item.contains(where: { ["and", "or"].contains($0.lowercased()) })
+            && !item.contains(where: { conj.contains($0.lowercased()) })
     }
 
     /// `text` after its last sentence break.

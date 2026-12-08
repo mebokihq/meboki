@@ -83,8 +83,8 @@ public actor CheckPipeline {
     }
 
     /// Tests: puts a correction for `text` (one sentence or a unit) straight into the cache.
-    func seed(_ text: String, _ corrected: String, variant: EnglishVariant = .us) {
-        cache.set(Cache.Key(variant: variant, text: text), .corrected(corrected), capacity: cacheCapacity)
+    func seed(_ text: String, _ corrected: String, prompt: PromptChoice = PromptChoice()) {
+        cache.set(Cache.Key(prompt: prompt, text: text), .corrected(corrected), capacity: cacheCapacity)
     }
 
     private func isForeign(_ blanked: String) -> Bool {
@@ -176,7 +176,7 @@ public actor CheckPipeline {
                       partial: (@Sendable (Result) -> Void)? = nil) async throws -> Result {
         // Settings for the whole pass, even if they change while it waits on the model.
         let options = self.options, client = self.client
-        let system = Prompt.system(for: options.variant)
+        let system = Prompt.system(for: options)
         let ns = text as NSString
         let paragraphs = ProofreadEngine.chunks(of: text)
         // Code blocks come from the whole text, graded once (this runs off the main thread: no scan cap).
@@ -232,7 +232,7 @@ public actor CheckPipeline {
             return Plan(sentences: sentences, foreign: foreign, languages: languages)
         }
         func units(_ plan: Plan) -> [Unit] {
-            resolve(plan.sentences, ns: ns, variant: options.variant).map { u in
+            resolve(plan.sentences, ns: ns, prompt: options.prompt).map { u in
                 guard u.entry == nil, plan.foreign.contains(u.sentences.lowerBound) else { return u }
                 return Unit(sentences: u.sentences, entry: .corrected(ns.substring(with: plan.sentences[u.sentences.lowerBound])))
             }
@@ -319,7 +319,7 @@ public actor CheckPipeline {
                 store(PostFilter.judge(input: a.span, rawOutput: r.text,
                                        language: pl.languages[a.run.lowerBound]),
                       span: a.spanRange, run: a.run,
-                      sentences: sentences, ns: ns, variant: options.variant)
+                      sentences: sentences, ns: ns, prompt: options.prompt)
             }
             var units = resolveUnits()
             for run in Self.missingRuns(units, sentences: sentences, cursor: scope.cursor, languages: pl.languages)
@@ -335,7 +335,7 @@ public actor CheckPipeline {
                 store(PostFilter.judge(input: span, rawOutput: r.text,
                                        language: pl.languages[run.lowerBound]),
                       span: spanRange, run: run,
-                      sentences: sentences, ns: ns, variant: options.variant)
+                      sentences: sentences, ns: ns, prompt: options.prompt)
             }
             if asked { units = resolveUnits() }
 
@@ -452,14 +452,14 @@ public actor CheckPipeline {
 
     /// Splits the paragraph's sentences into units: a cached sentence, a cached run of sentences (a fix
     /// joined them), or a sentence not in the cache.
-    func resolve(_ sentences: [NSRange], ns: NSString, variant: EnglishVariant) -> [Unit] {
+    func resolve(_ sentences: [NSRange], ns: NSString, prompt: PromptChoice) -> [Unit] {
         var units: [Unit] = []
         var i = 0
         while i < sentences.count {
             var hit: Unit?
             for j in i..<min(sentences.count, i + Self.maxUnitSentences) {
                 let text = ns.substring(with: NSUnionRange(sentences[i], sentences[j]))
-                if let e = cache.get(Cache.Key(variant: variant, text: text)) { hit = Unit(sentences: i...j, entry: e); break }
+                if let e = cache.get(Cache.Key(prompt: prompt, text: text)) { hit = Unit(sentences: i...j, entry: e); break }
             }
             units.append(hit ?? Unit(sentences: i...i, entry: nil))
             i = units.last!.sentences.upperBound + 1
@@ -548,9 +548,9 @@ public actor CheckPipeline {
     /// ahead (`maxConcurrentRequests`) may cover a sentence another paragraph cached meanwhile, and a reply
     /// rejected because of some other sentence must not wipe its good result.
     func store(_ verdict: PostFilter.Verdict, span: NSRange, run: ClosedRange<Int>, sentences: [NSRange],
-               ns: NSString, variant: EnglishVariant) {
+               ns: NSString, prompt: PromptChoice) {
         func put(_ r: NSRange, _ e: Cache.Entry) {
-            let key = Cache.Key(variant: variant, text: ns.substring(with: r))
+            let key = Cache.Key(prompt: prompt, text: ns.substring(with: r))
             guard !cache.contains(key) else { return }
             cache.set(key, e, capacity: cacheCapacity)
         }
@@ -609,7 +609,8 @@ public actor CheckPipeline {
 
     struct Cache {
         struct Key: Hashable {
-            var variant: EnglishVariant
+            /// The prompt the reply came from: a different prompt (US/UK, the shared prompt) is a different reply.
+            var prompt: PromptChoice
             var text: String
         }
 

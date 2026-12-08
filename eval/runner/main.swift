@@ -6,7 +6,7 @@
 //   meboki-eval-run --probe
 //       Prints this Mac's facts and Apple's model availability as one JSON line. Exit 0 when available, 3 if not.
 //   meboki-eval-run (--apple [--default-guardrails] | --server URL) --cases FILE --out FILE
-//                   [--prompt us|uk] [--lanes N] [--stream] [--label NAME] [--kinds a,b] [--no-warmup]
+//                   [--prompt us|uk|multi|multi-uk|multi-ch] [--lanes N] [--stream] [--label NAME] [--kinds a,b] [--no-warmup]
 //       FILE: one JSON object per line, {"id", "kind", "input", ...} (`eval/export_cases.py`).
 //       Writes JSON lines: a "meta" line (backend, prompt, lanes, machine facts, cold and warm first calls), one
 //       "row" per case (output, wall, ttft, truncated, rejected, error) in input order, a "summary" line.
@@ -92,10 +92,13 @@ let label = option("--label") ?? (useApple ? "apple" : "server")
 if !args.isEmpty { fail("unknown arguments: \(args.joined(separator: " "))", code: 2) }
 guard useApple != (serverURL != nil) else { fail("give exactly one of --apple or --server URL", code: 2) }
 guard let casesPath, let outPath else { fail("--cases FILE and --out FILE are required", code: 2) }
-guard let variant: EnglishVariant = promptName == "us" ? .us : promptName == "uk" ? .uk : nil else {
-    fail("--prompt is us or uk", code: 2)
-}
-let system = Prompt.system(for: variant)
+let choices: [String: PromptChoice] = [
+    "us": PromptChoice(), "uk": PromptChoice(variant: .uk),
+    "multi": PromptChoice(shared: true), "multi-uk": PromptChoice(variant: .uk, shared: true),
+    "multi-ch": PromptChoice(shared: true, germanVariant: .swiss),
+]
+guard let choice = choices[promptName] else { fail("--prompt is us, uk, multi, multi-uk or multi-ch", code: 2) }
+let system = Prompt.system(for: choice)
 
 // MARK: Backends
 

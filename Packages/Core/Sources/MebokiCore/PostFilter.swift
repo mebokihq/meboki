@@ -124,7 +124,8 @@ public enum PostFilter {
     /// (`LanguageDetector`). A reply that only changes capitalization or the final punctuation is dropped for
     /// English and unsure text (`isStyleOnly`). In other languages a case change is often the whole fix ("Beim
     /// essen" → "Beim Essen", "Marzo" → "marzo", "zijn." → "zijn?"), so only a reply that just tidies sentence
-    /// starts and the final period is dropped there (`isSentenceEdgeOnly`).
+    /// starts and the final period is dropped there (`isSentenceEdgeOnly`). A reply the detector confidently puts in
+    /// another supported language than the input's is rejected (languages/PLAN.md §4.3).
     public static func judge(input: String, rawOutput: String, ignoreStyleOnly: Bool = true,
                              language: TextLanguage = .unsure) -> Verdict {
         let out = clean(rawOutput, input: input)
@@ -132,6 +133,14 @@ public enum PostFilter {
         if no == ni { return .unchanged }
         if out.isEmpty { return .rejected(reason: "empty output") }
         if similarity(ni, no) < minSimilarity { return .rejected(reason: "output too different (translated, answered or dropped text)") }
+        // A reply confidently in another of the checked languages (an obeyed "translate this", a Dutch sentence
+        // turned German) is never a fix. Never on unsure: the input's language must be known, and so must the reply's.
+        if TextLanguage.supported.contains(language) {
+            let replyLanguage = LanguageDetector.language(ofChunk: out)
+            if TextLanguage.supported.contains(replyLanguage), replyLanguage != language {
+                return .rejected(reason: "reply in another language (\(replyLanguage.code) for \(language.code))")
+            }
+        }
         if ignoreStyleOnly {
             if language.usesEnglishFilters ? isStyleOnly(ni, no) : isSentenceEdgeOnly(ni, no) { return .unchanged }
         }

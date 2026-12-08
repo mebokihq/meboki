@@ -110,6 +110,19 @@ public enum LanguageDetector {
         #endif
     }
 
+    /// The recognizer's best guess for `text` and its probability, however short the text (no letter minimum, no
+    /// other rule): for words inside an edit (`EditFilter.leaksLanguage`).
+    public static func topGuess(_ text: String) -> (TextLanguage, Double)? {
+        #if canImport(NaturalLanguage)
+        let recognizer = NLLanguageRecognizer()
+        recognizer.processString(text)
+        guard let top = recognizer.languageHypotheses(withMaximum: 1).first else { return nil }
+        return (TextLanguage(code: top.key.rawValue), top.value)
+        #else
+        return nil
+        #endif
+    }
+
     /// The recognizer's top 10 guesses for `text` (code → probability). `hints`: equal prior weights for the
     /// supported languages. For tuning (`eval/filter --hypotheses`).
     public static func hypotheses(_ text: String, hints: Bool = false) -> [String: Double] {

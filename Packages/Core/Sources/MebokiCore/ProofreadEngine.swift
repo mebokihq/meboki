@@ -93,7 +93,7 @@ public struct ProofreadEngine: Sendable {
         // Found on the whole text, so a fenced code block across paragraphs is seen as one.
         let blocks = options.protectTokens && protectBlocks ? CodeDetector.blocks(in: text) : []
         let protected = options.protectTokens ? ProtectedTokens.ranges(in: text, extra: blocks) : []
-        let system = Prompt.system(for: options.variant)
+        let system = Prompt.system(for: options)
         let blanked = LanguageGate.blanked(text, extra: blocks)
         var known: [String: TextLanguage] = [:]
         func detect(_ s: String) -> TextLanguage {
