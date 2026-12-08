@@ -27,7 +27,7 @@ Quick start: `swift build && swift test`, then `Scripts/make-app.sh --install` t
 ### UI
 
 - **Popups** (Settings › General): glass card, anchored bubble, or island (a dark capsule under the menu bar that takes ⏎ ⇧⏎ ⇥ ← → Esc and passes other keys on). Card and bubble show messages and the done line as glass toasts.
-- **Menu bar:** left-click opens the popover (status, Check focused field, Pause in {App}, English, Check level, model row); right-click opens the debug menu.
+- **Menu bar:** left-click opens the popover (status, Check focused field, Pause in {App}, Check level, model row; the English variant is set only in Settings › Writing); right-click opens the debug menu.
 - **Settings** (⌘,): General, Appearance (Interface language `InterfaceLanguage`: the app's `AppleLanguages`, applies after Restart Meboki; `ColorTone`, `DS.tone`; popup opacity `DS.popupOpacity`, underline wave `DS.underlineCurve`), Writing, Models (local download with SHA-256 check; BYOK cloud), Apps (On / Casual / Manual / Off), Shortcuts, Privacy, Licence, About.
 - **Writing settings:** the English variant (US/UK) picks the prompt once per session. Check for, Casual mode and Protect names/code/links are post-filters on the reply (`EditFilter`), never prompt text. Oxford comma (default off) is one too: Gemma adds the serial comma to nearly every list; off drops those fixes, on keeps them and drops removals (`SerialComma`).
 - **Onboarding:** first launch opens the Welcome window (Accessibility with a live-detected grant, model download only on button press, sample check). Reopen from the right-click menu or Settings › About.

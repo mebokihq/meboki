@@ -252,12 +252,9 @@ struct PopoverView: View {
                 pauseTile
             }
             .fixedSize(horizontal: false, vertical: true)
+            // The English variant (and later the checking languages) is set only in Settings › Writing:
+            // people choose it once, so it doesn't earn a place among the daily controls.
             VStack(spacing: 0) {
-                WideRow(title: String(localized: "English")) {
-                    DSSegmented(selection: $settings.englishVariant,
-                                options: EnglishVariant.allCases.map { ($0, $0.rawValue) })
-                }
-                DSSeparator().padding(.horizontal, 12)
                 WideRow(title: String(localized: "Check"), locked: locked) {
                     DSSegmented(selection: $settings.checkLevel,
                                 options: CheckLevel.allCases.map { ($0, $0.title) })
