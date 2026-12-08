@@ -49,14 +49,17 @@ public struct ProofreadEngine: Sendable {
 
     /// Everything after the model for one chunk: clean and judge the reply (`PostFilter`), diff it, and apply
     /// the settings' edit filters (`EditFilter`). `protected`: protected ranges relative to `chunk`; nil
-    /// finds them in the chunk. Also used by `eval/filter` to score the settings on recorded model replies.
+    /// finds them in the chunk. `language`: the chunk's language; nil detects it (`LanguageDetector`). Also used
+    /// by `eval/filter` to score the settings on recorded model replies.
     public static func process(chunk: String, rawOutput: String, options: CheckOptions,
-                               protected: [NSRange]? = nil) -> ChunkOutcome {
-        switch PostFilter.judge(input: chunk, rawOutput: rawOutput) {
+                               protected: [NSRange]? = nil, language: TextLanguage? = nil) -> ChunkOutcome {
+        let language = language ?? LanguageDetector.language(ofChunk: chunk, protected: protected ?? [])
+        switch PostFilter.judge(input: chunk, rawOutput: rawOutput, language: language) {
         case .unchanged: return .unchanged
         case .rejected(let reason): return .rejected(reason: reason)
         case .corrected(let fixed):
-            let edits = Self.edits(chunk: chunk, corrected: fixed, options: options, protected: protected)
+            let edits = Self.edits(chunk: chunk, corrected: fixed, options: options, protected: protected,
+                                   language: language)
             return edits.isEmpty ? .unchanged : .edits(edits)
         }
     }
@@ -64,14 +67,18 @@ public struct ProofreadEngine: Sendable {
     /// The part of `process` after `PostFilter.judge`: casual mode, diff, and the settings' edit filters on a
     /// corrected text the judge already accepted. `CheckPipeline` runs it on a paragraph it put together from
     /// cached sentences, so both paths filter the same way. `foreign`: ranges relative to `chunk` that aren't
-    /// English (`LanguageGate`); edits that touch them are dropped whatever the settings.
+    /// English (`LanguageGate`); edits that touch them are dropped whatever the settings. `language`: the
+    /// chunk's language, which picks the English-only filters (`EditFilter.apply`); nil detects it.
     public static func edits(chunk: String, corrected fixed: String, options: CheckOptions,
-                             protected: [NSRange]? = nil, foreign: [NSRange] = []) -> [Edit] {
+                             protected: [NSRange]? = nil, foreign: [NSRange] = [],
+                             language: TextLanguage? = nil) -> [Edit] {
         let styled = EditFilter.keepingStyle(original: chunk, corrected: fixed)
         let target = options.casual ? EditFilter.casualText(original: chunk, corrected: styled) : styled
         let raw = Diff.edits(from: chunk, to: target).filter { !ProtectedTokens.touches($0.range, foreign) }
+        guard !raw.isEmpty else { return [] }
         let prot = options.protectTokens ? (protected ?? ProtectedTokens.ranges(in: chunk)) : []
-        let kept = EditFilter.apply(raw, in: chunk, options: options, protected: prot)
+        let language = language ?? LanguageDetector.language(ofChunk: chunk, protected: protected ?? [])
+        let kept = EditFilter.apply(raw, in: chunk, options: options, protected: prot, language: language)
         return options.groupRewrites ? RewriteDetector.group(kept, in: chunk) : kept
     }
 

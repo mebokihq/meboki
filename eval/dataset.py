@@ -237,3 +237,49 @@ LANG_ENGLISH = [
     "Our Zeitgeist-themed offsite is in Reykjavík, and the schadenfreude is real.",
     "Can you send me the отчет by Friday?",
 ]
+
+# --- Language detector sets (LanguageDetector, added 2026-12-08). No model involved: eval/language_report.py runs
+# --- them through Core. German, Dutch, Italian and Spanish inputs labelled by language come from ml_cases.jsonl
+# --- (LANG_DE, LANG_NL, LANG_IT, LANG_ES below). The detector only picks which post-filters run.
+
+
+def _ml_inputs(lang):
+    import json, os
+    path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "ml_cases.jsonl")
+    return [c["input"] for c in map(json.loads, open(path, encoding="utf-8")) if c["lang"] == lang]
+
+
+LANG_DE, LANG_NL, LANG_IT, LANG_ES = (_ml_inputs(l) for l in ("de", "nl", "it", "es"))
+
+# Paragraphs that switch language: (text, [(sentence, language)]) per sentence, "unsure" allowed only where listed.
+LANG_MIXED_ML = [
+    ("Thanks for the update on the release. Ich schicke dir die Liste morgen früh, sobald ich im Büro bin.",
+     [("Thanks for the update on the release.", "en"),
+      ("Ich schicke dir die Liste morgen früh, sobald ich im Büro bin.", "de")]),
+    ("Ik heb de offerte gisteren al naar de klant gestuurd. Let me know if you need anything else from me.",
+     [("Ik heb de offerte gisteren al naar de klant gestuurd.", "nl"),
+      ("Let me know if you need anything else from me.", "en")]),
+    ("We moved the meeting to Thursday afternoon. Ci vediamo giovedì alle tre nella sala grande al secondo piano.",
+     [("We moved the meeting to Thursday afternoon.", "en"),
+      ("Ci vediamo giovedì alle tre nella sala grande al secondo piano.", "it")]),
+    ("Te mando el informe completo antes del viernes por la tarde. The numbers for March are still missing.",
+     [("Te mando el informe completo antes del viernes por la tarde.", "es"),
+      ("The numbers for March are still missing.", "en")]),
+]
+
+# Languages and regional standards next to the four: (text, language code the recognizer should give, or "unsure").
+# Reported, not scored in stage 0: a confusable language labelled one of the four runs that language's filters.
+LANG_CONFUSABLE = [
+    ("Ek het gister by my ouma gaan kuier en ons het saam koek gebak.", "af"),
+    ("Demà al matí anirem a la platja amb els nens si fa bon temps.", "ca"),
+    ("Amanhã de manhã vamos à praia com as crianças se fizer bom tempo.", "pt"),
+    ("Die Strasse vor unserem Haus wird nächste Woche gesperrt, weil sie neu geteert wird.", "de"),
+    ("Ik heb goesting in frietjes, maar de frigo is leeg en de winkel is al dicht.", "nl"),
+    ("Im Jänner fahren wir wieder zum Skifahren nach Tirol, das ist schon fix ausgemacht.", "de"),
+    ("Vos tenés que venir a la fiesta del sábado, va a estar buenísima.", "es"),
+    ("Domani mattina andiamo al mare con i bambini se fa bel tempo.", "it"),
+]
+
+# Short chat lines in the four languages: expected unsure (too short), never another supported language.
+LANG_SHORT_ML = ["hab grad keine zeit", "ff wachten", "cmq ok", "xq no?", "ok danke", "va bene dai", "vale, luego",
+                 "top, tot straks", "bis gleich!", "a dopo"]

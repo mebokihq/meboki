@@ -159,6 +159,7 @@ Packages/Core/Sources/MebokiCore/        pure Swift, no AppKit, unit-tested
   AppRules.swift                AppMode (on / casual / manual / off), the built-in skip list (terminals and code editors, password managers, remote desktops) with default modes, chat apps; CodeAppLearner (learned Manual: 3 code fields, no prose); the user's choice always wins
   CodeDetector.swift            precision-first line shapes: `scan` returns the verdict (a field that is code), the code blocks (runs of code lines with at least two strong lines, one blank line may sit inside; `blocks(in:)` on the whole text) and whether real prose is left outside them; the automatic check skips only a field that is code and nothing else (`skipsAutomaticCheck`)
   LanguageGate.swift            text that isn't English (NLLanguageRecognizer, precision-first rules): not sent when "Skip text that isn't English" is on
+  TextLanguage.swift            `TextLanguage` (en, de, nl, it, es, other, unsure) and `LanguageDetector` (precision first: a label only at 90% with no supported runner-up above 5% and no English function word): never sent to the model, only picks the post-filters; the English-only ones (US/UK respelling, collective nouns, Oxford comma, English slang, the capitalization-only rule) run on English and unsure text
   RewriteDetector.swift         rewrite detection (guards measured with `eval/rewrite_report.py`)
   SpellingVariant.swift         US/UK respelling pairs (never respell a correct word into the other variant)
   Licence.swift                 LicenceKey (clean pasted text, verify `MEBOKI-` key offline with Ed25519 via CryptoKit), LicenceInfo, LicenceError, LicenceText (all licence strings)
@@ -206,7 +207,9 @@ python3 eval/bench_ls.py eval/results_text <label> <model.gguf>   # benchmark a 
 python3 eval/guard.py eval/results_text       # scores after post-filters
 python3 eval/false_fixes_report.py            # known wrong suggestions stay fixed (no model); add a line per new one
 python3 eval/settings_report.py eval/results_settings   # settings (US/UK, level, casual, protect) via Core
-python3 eval/language_report.py               # language gate: English never left out, foreign left out (no model)
+python3 eval/language_report.py               # language gate: English never left out, foreign left out; detector: English never labelled another language (no model)
+python3 eval/bench_ml.py eval/results_ml <label> <model.gguf>   # German, Dutch, Italian, Spanish cases with the app's request
+python3 eval/ml_report.py --split test          # those replies after the app's filters, per language
 python3 eval/code_report.py                   # code detector: prose never taken for code, no block outside fences, source files are code with no residual prose, mixed cases (no model)
 MEBOKI_PROSE_DIRS=<dir> python3 eval/code_report.py   # same, plus every .md under <dir> as extra prose
 ```

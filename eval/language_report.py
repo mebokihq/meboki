@@ -13,6 +13,13 @@ Scored:
   foreign    LANG_FOREIGN paragraphs and EDGE "russian": every sentence left out
   mixed      LANG_MIXED: exactly the foreign sentences left out
 Reported only: LANG_SHORT (too short to judge, still sent).
+
+Language detector (Core `LanguageDetector`, which picks the post-filters for German, Dutch, Italian and Spanish):
+  detector english   every English input and docs paragraph above, whole and per sentence: never labelled another
+                     language (scored: that would switch off the English filters)
+  detector <lang>    LANG_DE / LANG_NL / LANG_IT / LANG_ES (the ml_cases.jsonl inputs): labelled right / unsure /
+                     another supported language / other (reported; the stage 1 gate is ≥ 97% right, ≤ 1% wrong)
+  mixed, confusable, short   LANG_MIXED_ML per sentence, LANG_CONFUSABLE, LANG_SHORT_ML (reported)
 """
 import glob, html, json, os, re, subprocess, sys
 
@@ -30,11 +37,64 @@ DOCS = ["README.md"] + sorted(os.path.abspath(p) for d in os.environ.get("MEBOKI
 
 
 def gate(texts):
+    return [r["foreign"] for r in detect(texts)]
+
+
+def detect(texts):
+    """{"foreign", "lang", "sentences"} per text from `meboki-eval-filter --language`."""
     subprocess.run(["swift", "build", "--product", "meboki-eval-filter"], cwd=ROOT, check=True,
                    stdout=subprocess.DEVNULL)
     lines = "\n".join(json.dumps({"text": t}, ensure_ascii=False) for t in texts) + "\n"
     p = subprocess.run([TOOL, "--language"], input=lines, capture_output=True, text=True, check=True)
-    return [json.loads(l)["foreign"] for l in p.stdout.splitlines()]
+    return [json.loads(l) for l in p.stdout.splitlines()]
+
+
+def detector_report(english, verbose):
+    """Prints the detector section; returns its scored failures (English labelled another language)."""
+    from collections import Counter
+    supported = {"de": d.LANG_DE, "nl": d.LANG_NL, "it": d.LANG_IT, "es": d.LANG_ES}
+    mixed = [t for t, _ in d.LANG_MIXED_ML]
+    conf = [t for t, _ in d.LANG_CONFUSABLE]
+    groups = [english] + list(supported.values()) + [mixed, conf, list(d.LANG_SHORT_ML)]
+    res = detect([t for g in groups for t in g])
+    parts, i = [], 0
+    for g in groups:
+        parts.append(res[i:i + len(g)])
+        i += len(g)
+    eng, *rest = parts
+    per_lang, mx, cf, sh = rest[:4], rest[4], rest[5], rest[6]
+
+    print("\nlanguage detector (LanguageDetector)")
+    bad = [(t, r) for t, r in zip(english, eng)
+           if r["lang"] not in ("en", "unsure") or any(l not in ("en", "unsure") for _, l in r["sentences"])]
+    print(f"detector english   {len(english) - len(bad)}/{len(english)} never labelled another language")
+    for t, r in bad:
+        labels = sorted({r['lang']} | {l for _, l in r['sentences']})
+        print(f"  LABELLED {labels}  {t[:80]!r}")
+    for (lang, texts), rs in zip(supported.items(), per_lang):
+        c = Counter("right" if r["lang"] == lang else "unsure" if r["lang"] == "unsure"
+                    else "wrong" if r["lang"] in ("en", "de", "nl", "it", "es") else "other" for r in rs)
+        n = len(rs)
+        print(f"detector {lang}        {c['right']}/{n} right ({100 * c['right'] / n:.0f}%), {c['unsure']} unsure, "
+              f"{c['wrong']} another supported language, {c['other']} other")
+        if verbose:
+            for t, r in zip(texts, rs):
+                if r["lang"] != lang:
+                    print(f"  {r['lang']:7} {t[:80]!r}")
+    ok_mx = 0
+    for (t, want), r in zip(d.LANG_MIXED_ML, mx):
+        got = [tuple(x) for x in r["sentences"]]
+        if got == [tuple(x) for x in want]:
+            ok_mx += 1
+        else:
+            print(f"  MIXED    {t[:60]!r}: {got}")
+    print(f"detector mixed     {ok_mx}/{len(mx)} sentences labelled as expected")
+    for (t, want), r in zip(d.LANG_CONFUSABLE, cf):
+        print(f"detector confusable {r['lang']:7} (expected {want}) {t[:60]!r}")
+    wrong_short = [(t, r["lang"]) for t, r in zip(d.LANG_SHORT_ML, sh) if r["lang"] != "unsure"]
+    print(f"detector short     {len(sh) - len(wrong_short)}/{len(sh)} unsure"
+          + (f"; labelled: {wrong_short}" if wrong_short else ""))
+    return len(bad)
 
 
 def bench_page_paragraphs():
@@ -118,6 +178,7 @@ def main():
     if verbose:
         for t, f in zip(short, sh):
             print(f"  {'left out' if f else 'sent    '} {t!r}")
+    failures += detector_report(english + page, verbose)
     print("PASS" if failures == 0 else f"FAIL: {failures}")
     sys.exit(1 if failures else 0)
 

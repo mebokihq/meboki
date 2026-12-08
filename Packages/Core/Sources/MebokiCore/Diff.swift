@@ -63,10 +63,13 @@ public enum Diff {
         let range: NSRange  // UTF-16
     }
 
-    /// Words (letters, digits, apostrophes), whitespace runs, and single other characters.
+    /// Words (letters with their combining marks, digits, apostrophes), whitespace runs, and single other
+    /// characters. Combining marks belong to their word, so a decomposed "é" (e + U+0301, as some apps give it)
+    /// stays inside "café"; tokens compare as Swift strings, by canonical equivalence, so a composed "é" in the
+    /// model's reply is the same word.
     static func tokenize(_ s: String) -> [Token] {
         let ns = s as NSString
-        let re = try! NSRegularExpression(pattern: "[\\p{L}\\p{N}'’_-]+|\\s+|.", options: [.dotMatchesLineSeparators])
+        let re = try! NSRegularExpression(pattern: "[\\p{L}\\p{M}\\p{N}'’_-]+|\\s+|.", options: [.dotMatchesLineSeparators])
         return re.matches(in: s, range: NSRange(location: 0, length: ns.length)).map {
             Token(text: ns.substring(with: $0.range), range: $0.range)
         }

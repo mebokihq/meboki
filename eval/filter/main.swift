@@ -2,8 +2,11 @@
 // settings (English variant, check level, casual, protected tokens) with exactly the app's code.
 //
 // stdin:  one JSON object per line: {"input", "output", "variant": "US"|"UK", "level": "spelling"|"grammar"|"full",
-//         "casual": bool, "protect": bool, "unfiltered": bool (PostFilter.judge only, the pre-stage-9 behavior)}
-// stdout: one JSON object per line: {"final": text after the kept edits, "verdict": "unchanged"|"rejected"|"edited"}
+//         "casual": bool, "protect": bool, "unfiltered": bool (PostFilter.judge only, the pre-stage-9 behavior),
+//         "lang": "en"|"de"|"nl"|"it"|"es"|"unsure"|other code (the input's language for the filters; missing:
+//         detected by `LanguageDetector`, as the app does)}
+// stdout: one JSON object per line: {"final": text after the kept edits, "verdict": "unchanged"|"rejected"|"edited",
+//         "lang": the language the filters used}
 //
 // `--print-prompts` prints {"US": Prompt.system, "UK": Prompt.systemUK} instead, so the report can check that
 // eval/bench.py's prompts are byte-identical to the app's. `--language`: see below.
@@ -20,7 +23,9 @@ let encoder = JSONEncoder()
 encoder.outputFormatting = [.withoutEscapingSlashes]
 
 // `--language`: stdin one JSON object per line {"text"}; stdout {"foreign": [sentences the check leaves out]}
-// (`LanguageGate.foreignRanges`, what the app never sends to the model). For eval/language_report.py.
+// (`LanguageGate.foreignRanges`, what the app never sends to the model), "lang": the whole text's language and
+// "sentences": [[sentence, language]] (`LanguageDetector` per sentence of each paragraph). For
+// eval/language_report.py.
 if CommandLine.arguments.contains("--language") {
     while let line = readLine(strippingNewline: true) {
         guard !line.isEmpty,
@@ -32,7 +37,12 @@ if CommandLine.arguments.contains("--language") {
         }
         let ns = text as NSString
         let foreign = LanguageGate.foreignRanges(in: text).map { ns.substring(with: $0) }
-        FileHandle.standardOutput.write(try encoder.encode(["foreign": foreign]) + Data("\n".utf8))
+        let sentences = ProofreadEngine.chunks(of: text).flatMap { CheckPipeline.sentences(in: ns, range: $0) }.map {
+            [ns.substring(with: $0), LanguageDetector.language(ofChunk: ns.substring(with: $0)).code]
+        }
+        let out: [String: Any] = ["foreign": foreign, "lang": LanguageDetector.language(ofChunk: text).code,
+                                  "sentences": sentences]
+        FileHandle.standardOutput.write(try JSONSerialization.data(withJSONObject: out) + Data("\n".utf8))
     }
     exit(0)
 }
@@ -86,13 +96,15 @@ if CommandLine.arguments.contains("--rewrite") {
     exit(0)
 }
 // `--false-fixes`: replays eval/false_fixes.jsonl through `CheckPipeline` with a recorded-reply model.
-// stdin one case per line: {"id", "options"?: {"variant", "level", "casual", "protect"}, and either
+// stdin one case per line: {"id", "options"?: {"variant", "level", "casual", "protect", "oxford", "lang"}, and either
 //   "input", "output", "expected" (one check of one paragraph), or
 //   "steps": [{"text", "replies": {sent text: reply}, "expected", "typing"?: bool, "cursor"?: Int,
 //   "notSent"?: [substrings no text sent to the model may contain]}]
 //   (checks in order on one pipeline, so the sentence cache carries over, as while typing)}.
-// A sent text with no recorded reply comes back unchanged. The cursor defaults to the end of the text.
-// stdout one line per step: {"id", "step", "ok", "got", "expected", "sent": [texts sent to the model]}.
+// A sent text with no recorded reply comes back unchanged. The cursor defaults to the end of the text. "lang" is
+// an assertion, not a setting: the step fails unless `LanguageDetector` gives the step's text that language (so a
+// case meant for Spanish filters really runs them).
+// stdout one line per step: {"id", "step", "ok", "got", "expected", "sent": [texts sent to the model], "lang"}.
 if CommandLine.arguments.contains("--false-fixes") {
     final class Replay: Corrector, @unchecked Sendable {
         let lock = NSLock()
@@ -135,8 +147,10 @@ if CommandLine.arguments.contains("--false-fixes") {
             let got = Diff.apply(try await pipe.check(text, scope: scope).edits, to: text)
             let sent = model.lock.withLock { model.sent }
             let leaked = (step["notSent"] as? [String] ?? []).filter { part in sent.contains { $0.contains(part) } }
-            let out: [String: Any] = ["id": id, "step": i, "ok": got == expected && leaked.isEmpty, "got": got,
-                                      "expected": expected, "sent": sent, "leaked": leaked]
+            let lang = LanguageDetector.language(ofChunk: text).code
+            let langOK = (o["lang"] as? String).map { $0 == lang } ?? true
+            let out: [String: Any] = ["id": id, "step": i, "ok": got == expected && leaked.isEmpty && langOK, "got": got,
+                                      "expected": expected, "sent": sent, "leaked": leaked, "lang": lang]
             FileHandle.standardOutput.write(try JSONSerialization.data(withJSONObject: out) + Data("\n".utf8))
         }
     }
@@ -159,20 +173,21 @@ while let line = readLine(strippingNewline: true) {
         oxfordComma: obj["oxford"] as? Bool ?? false)
     // The app checks trimmed paragraphs (ProofreadEngine.chunks); dataset items are single trimmed lines.
     let final: String, verdict: String
+    let language = (obj["lang"] as? String).map(TextLanguage.init(code:)) ?? LanguageDetector.language(ofChunk: input)
     if obj["unfiltered"] as? Bool ?? false {
         // Before stage 9: PostFilter.judge only, the whole corrected text (what eval/guard.py scores).
-        switch PostFilter.judge(input: input, rawOutput: output) {
+        switch PostFilter.judge(input: input, rawOutput: output, language: language) {
         case .unchanged: (final, verdict) = (input, "unchanged")
         case .rejected: (final, verdict) = (input, "rejected")
         case .corrected(let fixed): (final, verdict) = (fixed, "edited")
         }
     } else {
-        switch ProofreadEngine.process(chunk: input, rawOutput: output, options: options) {
+        switch ProofreadEngine.process(chunk: input, rawOutput: output, options: options, language: language) {
         case .unchanged: (final, verdict) = (input, "unchanged")
         case .rejected: (final, verdict) = (input, "rejected")
         case .edits(let edits): (final, verdict) = (Diff.apply(edits, to: input), "edited")
         }
     }
-    let data = try encoder.encode(["final": final, "verdict": verdict])
+    let data = try encoder.encode(["final": final, "verdict": verdict, "lang": language.code])
     FileHandle.standardOutput.write(data + Data("\n".utf8))
 }

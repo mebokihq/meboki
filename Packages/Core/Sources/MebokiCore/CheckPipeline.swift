@@ -47,6 +47,8 @@ public actor CheckPipeline {
     /// Blanked sentence or paragraph text → not English (`LanguageGate`). The recognizer costs about 0.5 ms a
     /// call, too much for every sentence of a long field on every typing pause.
     private var languageCache: [String: Bool] = [:]
+    /// Unit or paragraph text → its language (`LanguageDetector`), which picks the English-only post-filters.
+    private var detectedCache: [String: TextLanguage] = [:]
 
     public init(client: any Corrector, options: CheckOptions = CheckOptions()) {
         self.client = client
@@ -71,6 +73,7 @@ public actor CheckPipeline {
     public func clearCache() {
         cache.removeAll()
         languageCache.removeAll()
+        detectedCache.removeAll()
     }
 
     /// Tests: puts a correction for `text` (one sentence or a unit) straight into the cache.
@@ -84,6 +87,16 @@ public actor CheckPipeline {
         if languageCache.count >= cacheCapacity { languageCache.removeAll() }
         languageCache[blanked] = foreign
         return foreign
+    }
+
+    /// The language of `text`, the part of the checked text at `range` (`LanguageDetector`, with the code blocks
+    /// in `blocks` blanked out).
+    private func language(of text: String, range: NSRange, blocks: [NSRange]) -> TextLanguage {
+        if let known = detectedCache[text] { return known }
+        let found = LanguageDetector.language(ofChunk: text, protected: ProtectedTokens.clip(blocks, to: range))
+        if detectedCache.count >= cacheCapacity { detectedCache.removeAll() }
+        detectedCache[text] = found
+        return found
     }
 
     /// Sentence results in the cache (for tests and the debug menu).
@@ -268,7 +281,9 @@ public actor CheckPipeline {
                 fillAhead(from: pos, awaiting: Self.tokenCost(a.span))
                 asked = true
                 guard let r = try await reply(a.span, a.task) else { failed.formUnion(a.run); continue }
-                store(PostFilter.judge(input: a.span, rawOutput: r.text), span: a.spanRange, run: a.run,
+                store(PostFilter.judge(input: a.span, rawOutput: r.text,
+                                       language: language(of: a.span, range: a.spanRange, blocks: blocks)),
+                      span: a.spanRange, run: a.run,
                       sentences: sentences, ns: ns, variant: options.variant)
             }
             var units = resolveUnits()
@@ -281,7 +296,9 @@ public actor CheckPipeline {
                 fillAhead(from: pos, awaiting: Self.tokenCost(span))
                 asked = true
                 guard let r = try await reply(span, task) else { failed.formUnion(run); continue }
-                store(PostFilter.judge(input: span, rawOutput: r.text), span: spanRange, run: run,
+                store(PostFilter.judge(input: span, rawOutput: r.text,
+                                       language: language(of: span, range: spanRange, blocks: blocks)),
+                      span: spanRange, run: run,
                       sentences: sentences, ns: ns, variant: options.variant)
             }
             if asked { units = resolveUnits() }
@@ -321,7 +338,8 @@ public actor CheckPipeline {
                 }
                 let typed = scope.typing ? scope.cursor.flatMap { Self.wordBeingTyped(in: ns, caret: $0) } : nil
                 found[p] = ProofreadEngine.edits(chunk: chunk, corrected: corrected, options: options,
-                                                 protected: ProtectedTokens.clip(protected, to: pr), foreign: foreignRanges)
+                                                 protected: ProtectedTokens.clip(protected, to: pr), foreign: foreignRanges,
+                                                 language: language(of: chunk, range: pr, blocks: blocks))
                     .map { var e = $0; e.range.location += pr.location; return e }
                     .filter { e in typed.map { !Self.touchesWord(e.range, $0) } ?? true }
             }
@@ -364,7 +382,7 @@ public actor CheckPipeline {
 
     /// Trimmed sentence ranges (absolute UTF-16) inside paragraph `range`. Together they hold every
     /// non-space character of the paragraph; only the whitespace between them is left out.
-    static func sentences(in ns: NSString, range: NSRange) -> [NSRange] {
+    public static func sentences(in ns: NSString, range: NSRange) -> [NSRange] {
         var out: [NSRange] = []
         ns.enumerateSubstrings(in: range, options: [.bySentences, .substringNotRequired]) { _, r, _, _ in
             if let t = trimmed(ns, r) { out.append(t) }

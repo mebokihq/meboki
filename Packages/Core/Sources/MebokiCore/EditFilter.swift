@@ -8,21 +8,34 @@ import Foundation
 /// - `apply` filters the diff's edits: changes that are never right (`dropNoise`: numbers, quote style,
 ///   spacing) → protected tokens → US/UK respelling (`SpellingVariant`) → chat slang → British collective
 ///   nouns (UK) → casual lowercase starts → Oxford comma → check level.
+///
+/// The respelling, slang, collective-noun and Oxford comma rules are English: they run only when `language` is
+/// English or unsure (`TextLanguage.usesEnglishFilters`). On Spanish "nomber" → "nombre" the -er/-re respelling
+/// rule would drop a real fix.
 public enum EditFilter {
     /// The edits of one chunk with the settings applied. `protected`: protected ranges relative to `chunk`.
-    public static func apply(_ edits: [Edit], in chunk: String, options: CheckOptions, protected: [NSRange]) -> [Edit] {
+    /// `language`: the chunk's language (`LanguageDetector`); picks which rules run.
+    public static func apply(_ edits: [Edit], in chunk: String, options: CheckOptions, protected: [NSRange],
+                             language: TextLanguage = .unsure) -> [Edit] {
         let numbers = numberRanges(in: chunk)
+        let english = language.usesEnglishFilters
         return edits.flatMap { dropNoise($0, in: chunk, numbers: numbers) }.flatMap { e -> [Edit] in
             if options.protectTokens, ProtectedTokens.touches(e.range, protected) { return [] }
-            guard var e = SpellingVariant.restore(e) else { return [] }
-            if expandsSlang(e) { return [] }
-            if options.variant == .uk, singularizesCollective(e, in: chunk) { return [] }
+            var e = e
+            if english {
+                guard let restored = SpellingVariant.restore(e) else { return [] }
+                e = restored
+                if expandsSlang(e) { return [] }
+                if options.variant == .uk, singularizesCollective(e, in: chunk) { return [] }
+            }
             if options.casual {
                 guard let c = keepLowercaseStarts(e) else { return [] }
                 e = c
             }
-            return keepParts(of: e, in: chunk) { allowsSerialComma($0, in: chunk, oxford: options.oxfordComma) }
-                .flatMap { filter($0, level: options.level, in: chunk) }
+            let commas = english
+                ? keepParts(of: e, in: chunk) { allowsSerialComma($0, in: chunk, oxford: options.oxfordComma) }
+                : [e]
+            return commas.flatMap { filter($0, level: options.level, in: chunk) }
         }
     }
 
@@ -191,11 +204,12 @@ public enum EditFilter {
 
     static func digits(_ s: String) -> String { String(s.unicodeScalars.filter { CharacterSet.decimalDigits.contains($0) }.map(Character.init)) }
 
-    /// Quotes, dashes and ellipses in one style each: what's left when only the typography differs.
+    /// Quotes, dashes and ellipses in one style each: what's left when only the typography differs. Guillemets
+    /// (« » ‹ ›, Italian and Spanish quotes) count as quotes too.
     static func foldStyle(_ s: String) -> String {
         var t = s
-        for c in ["‘", "’", "‛", "′", "`", "´"] { t = t.replacingOccurrences(of: c, with: "'") }
-        for c in ["“", "”", "„", "″"] { t = t.replacingOccurrences(of: c, with: "\"") }
+        for c in ["‘", "’", "‛", "′", "`", "´", "‹", "›"] { t = t.replacingOccurrences(of: c, with: "'") }
+        for c in ["“", "”", "„", "″", "«", "»"] { t = t.replacingOccurrences(of: c, with: "\"") }
         t = t.replacingOccurrences(of: "...", with: "…")
         t = t.replacingOccurrences(of: "--", with: "-")
         for c in ["–", "—", "−", "‐", "‑"] { t = t.replacingOccurrences(of: c, with: "-") }

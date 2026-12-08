@@ -57,15 +57,18 @@ public enum LanguageGate {
     ]
 
     /// True when `text` has at least two distinct `englishMarkers`.
-    static func hasEnglishMarkers(_ text: String) -> Bool {
+    static func hasEnglishMarkers(_ text: String) -> Bool { englishMarkerCount(text, upTo: 2) >= 2 }
+
+    /// Distinct `englishMarkers` in `text`, counted up to `limit`.
+    static func englishMarkerCount(_ text: String, upTo limit: Int) -> Int {
         var seen = Set<String>()
         let words = text.lowercased().replacingOccurrences(of: "\u{2019}", with: "'")
             .split { !($0.isLetter || $0 == "'") }
         for w in words where englishMarkers.contains(String(w)) {
             seen.insert(String(w))
-            if seen.count >= 2 { return true }
+            if seen.count >= limit { break }
         }
-        return false
+        return seen.count
     }
 
     /// `text` with code, links, emails, @mentions, #tags, paths, identifiers and emoji replaced by spaces, so

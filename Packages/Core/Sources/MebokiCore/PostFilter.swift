@@ -85,20 +85,56 @@ public enum PostFilter {
         return key(a) == key(b)
     }
 
+    /// True when the only changes are the case of a sentence's first letter and a final ".", "!" or "?" added or
+    /// removed: how a model tidies a chat line ("ok raga, alle 8 da me" → "Ok raga, alle 8 da me."). The style-only
+    /// rule for German, Dutch, Italian and Spanish, where a case change inside a sentence ("Beim essen" → "Beim
+    /// Essen", "15 Marzo" → "15 marzo") or a changed end mark ("zijn." → "zijn?") is a real fix.
+    public static func isSentenceEdgeOnly(_ a: String, _ b: String) -> Bool {
+        func split(_ s: String) -> (body: String, end: String) {
+            let t = s.trimmingCharacters(in: .whitespaces)
+            let end = String(t.reversed().prefix { ".!?".contains($0) }.reversed())
+            var body = "", atStart = true, afterEnd = false
+            for ch in t.dropLast(end.count) {
+                if ch.isLetter {
+                    body += atStart ? ch.lowercased() : String(ch)
+                    atStart = false; afterEnd = false
+                } else if ".!?…".contains(ch) {
+                    body.append(ch); afterEnd = true; atStart = false
+                } else if ch.isWhitespace {
+                    body.append(ch); if afterEnd { atStart = true }
+                } else if "¿¡\"«„“‘'(".contains(ch) {
+                    body.append(ch)
+                } else {
+                    body.append(ch); atStart = false; afterEnd = false
+                }
+            }
+            return (body, end)
+        }
+        let x = split(a), y = split(b)
+        return x.body == y.body && (x.end == y.end || x.end.isEmpty || y.end.isEmpty)
+    }
+
     public enum Verdict: Equatable, Sendable {
         case unchanged
         case rejected(reason: String)
         case corrected(String)
     }
 
-    /// Decides whether `rawOutput` is an acceptable correction of `input`.
-    public static func judge(input: String, rawOutput: String, ignoreStyleOnly: Bool = true) -> Verdict {
+    /// Decides whether `rawOutput` is an acceptable correction of `input`. `language`: the input's language
+    /// (`LanguageDetector`). A reply that only changes capitalization or the final punctuation is dropped for
+    /// English and unsure text (`isStyleOnly`). In other languages a case change is often the whole fix ("Beim
+    /// essen" → "Beim Essen", "Marzo" → "marzo", "zijn." → "zijn?"), so only a reply that just tidies sentence
+    /// starts and the final period is dropped there (`isSentenceEdgeOnly`).
+    public static func judge(input: String, rawOutput: String, ignoreStyleOnly: Bool = true,
+                             language: TextLanguage = .unsure) -> Verdict {
         let out = clean(rawOutput, input: input)
         let ni = normalize(input), no = normalize(out)
         if no == ni { return .unchanged }
         if out.isEmpty { return .rejected(reason: "empty output") }
         if similarity(ni, no) < minSimilarity { return .rejected(reason: "output too different (translated, answered or dropped text)") }
-        if ignoreStyleOnly && isStyleOnly(ni, no) { return .unchanged }
+        if ignoreStyleOnly {
+            if language.usesEnglishFilters ? isStyleOnly(ni, no) : isSentenceEdgeOnly(ni, no) { return .unchanged }
+        }
         return .corrected(out)
     }
 }
