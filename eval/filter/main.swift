@@ -127,8 +127,9 @@ if CommandLine.arguments.contains("--rewrite") {
     exit(0)
 }
 // `--false-fixes`: replays eval/false_fixes.jsonl through `CheckPipeline` with a recorded-reply model.
-// stdin one case per line: {"id", "options"?: {"variant", "level", "casual", "protect", "oxford", "shared" (the shared
-//   prompt: only the cache key here), "german": "DE"|"CH", "lang"}, and either
+// stdin one case per line: {"id", "options"?: {"variant", "level", "casual", "protect", "oxford", "languages": [codes]
+//   (default ["en"]; "shared": true is all five, so the shared prompt's cache key), "other": "skip"|"check" (default
+//   check), "german": "DE"|"CH", "lang"}, and either
 //   "input", "output", "expected" (one check of one paragraph), or
 //   "steps": [{"text", "replies": {sent text: reply}, "expected", "typing"?: bool, "cursor"?: Int,
 //   "notSent"?: [substrings no text sent to the model may contain]}]
@@ -159,7 +160,9 @@ if CommandLine.arguments.contains("--false-fixes") {
             casual: o["casual"] as? Bool ?? false,
             protectTokens: o["protect"] as? Bool ?? true,
             oxfordComma: o["oxford"] as? Bool ?? false,
-            sharedPrompt: o["shared"] as? Bool ?? false,
+            languages: Set((o["languages"] as? [String] ?? ((o["shared"] as? Bool ?? false) ? ["en", "de", "nl", "it", "es"] : ["en"]))
+                .map(TextLanguage.init(code:))),
+            otherLanguages: OtherLanguages(rawValue: o["other"] as? String ?? "check") ?? .check,
             germanVariant: GermanVariant(rawValue: o["german"] as? String ?? "DE") ?? .standard)
         var steps = obj["steps"] as? [[String: Any]] ?? []
         if steps.isEmpty, let input = obj["input"] as? String, let output = obj["output"] as? String,

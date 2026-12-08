@@ -32,6 +32,34 @@ public struct PromptChoice: Hashable, Sendable {
     }
 }
 
+/// What happens to text in a language that isn't checked: one Meboki doesn't support (French, Polish…) or one
+/// the user turned off (Settings › Writing › "Other languages", languages/PLAN.md §2.5, decision D3).
+public enum OtherLanguages: String, CaseIterable, Sendable {
+    /// Never sent to the model; fixes inside it dropped. Default for new installs.
+    case skip
+    /// Sent like any text (with the English prompt when only English is on): what Meboki did before.
+    case check
+
+    /// From the old "Skip text that isn't English" switch (decision D3): never touched (nil) or on → skip; turned
+    /// off on purpose → check, as that user had it.
+    public static func migrated(skipNonEnglish: Bool?) -> OtherLanguages {
+        skipNonEnglish == false ? .check : .skip
+    }
+}
+
+extension TextLanguage {
+    /// The languages checked on a fresh install (decision D11): English, plus each of German, Dutch, Italian,
+    /// Spanish in the Mac's preferred languages ("de-CH", "nl-BE", "es-419" count).
+    public static func defaultChecked(preferred: [String]) -> Set<TextLanguage> {
+        var out: Set<TextLanguage> = [.english]
+        for p in preferred {
+            let l = TextLanguage(code: String(p.prefix { $0 != "-" && $0 != "_" }))
+            if supported.contains(l) { out.insert(l) }
+        }
+        return out
+    }
+}
+
 /// How much the check fixes (design_code.md §8.2 "Check for"). Applied by `EditFilter.allows` to the
 /// classified edits, so the prompt (and its cache) stays the same for every level.
 public enum CheckLevel: String, CaseIterable, Sendable {
@@ -60,14 +88,17 @@ public struct CheckOptions: Sendable, Equatable {
     /// that only adds one is dropped; on: an edit that only removes one is dropped (`EditFilter`).
     /// Settings › Writing › "Oxford comma", default off.
     public var oxfordComma: Bool
-    /// Text that isn't English (`LanguageGate`) is never sent to the model, and edits that touch it are
-    /// dropped. Settings › Writing › "Skip text that isn't English", default off.
-    public var englishOnly: Bool
+    /// The languages the user checks (Settings › Writing › Languages): English and any of German, Dutch,
+    /// Italian, Spanish. A sentence `LanguageDetector` puts in a language not listed here follows `otherLanguages`.
+    public var languages: Set<TextLanguage>
+    /// Text in a language that isn't checked: skipped (never sent, `Result.skippedLanguages`) or checked anyway.
+    /// Text the detector is unsure about is always checked.
+    public var otherLanguages: OtherLanguages
     /// A sentence with many changes that belong together is one "Rewrite" fix (`RewriteDetector`).
     public var groupRewrites: Bool
-    /// The shared prompt for all languages (`Prompt.multi`) instead of the English one. Hidden switch
-    /// `checkLanguagesBeta` (languages/PLAN.md stage 2), default off.
-    public var sharedPrompt: Bool
+    /// The shared prompt for all languages (`Prompt.multi`) instead of the English one: on when any language
+    /// besides English is checked (user decision 2026-12-08: English-only users keep the English prompt).
+    public var sharedPrompt: Bool { languages.contains { $0 != .english } }
     /// German spelling: with `.swiss`, a fix that only turns ss into ß is dropped on German text, and the shared
     /// prompt says so.
     public var germanVariant: GermanVariant
@@ -78,9 +109,11 @@ public struct CheckOptions: Sendable, Equatable {
     }
 
     public init(variant: EnglishVariant = .us, level: CheckLevel = .full, casual: Bool = false, protectTokens: Bool = true,
-                oxfordComma: Bool = false, englishOnly: Bool = false, groupRewrites: Bool = true,
-                sharedPrompt: Bool = false, germanVariant: GermanVariant = .standard) {
-        self.sharedPrompt = sharedPrompt
+                oxfordComma: Bool = false, languages: Set<TextLanguage> = [.english],
+                otherLanguages: OtherLanguages = .check, groupRewrites: Bool = true,
+                germanVariant: GermanVariant = .standard) {
+        self.languages = languages
+        self.otherLanguages = otherLanguages
         self.germanVariant = germanVariant
         self.oxfordComma = oxfordComma
         self.groupRewrites = groupRewrites
@@ -88,7 +121,12 @@ public struct CheckOptions: Sendable, Equatable {
         self.level = level
         self.casual = casual
         self.protectTokens = protectTokens
-        self.englishOnly = englishOnly
+    }
+
+    /// True when text in `language` is never sent and its fixes are dropped: a language not checked, with
+    /// "Other languages: Skip". Never for unsure text.
+    public func skips(_ language: TextLanguage) -> Bool {
+        language != .unsure && otherLanguages == .skip && !languages.contains(language)
     }
 
 }

@@ -43,13 +43,18 @@ public enum TextLanguage: Hashable, Sendable {
         }
     }
 
+    /// The language's name in the interface language ("German", "Deutsch", "French"), for messages.
+    public var displayName: String {
+        Locale.current.localizedString(forLanguageCode: code) ?? code
+    }
+
     /// True when the English-only post-filters run on this text: English, and text the detector isn't sure about.
     public var usesEnglishFilters: Bool { self == .english || self == .unsure }
 
     /// For the log: sentence counts by language ("en 12, de 3, unsure 1"), language codes only, never text. Nil
     /// when every sentence is English or unsure, so English-only checks log nothing new.
-    public static func logSummary(_ counts: [TextLanguage: Int]) -> String? {
-        guard counts.keys.contains(where: { !$0.usesEnglishFilters }) else { return nil }
+    public static func logSummary(_ counts: [TextLanguage: Int], always: Bool = false) -> String? {
+        guard !counts.isEmpty, always || counts.keys.contains(where: { !$0.usesEnglishFilters }) else { return nil }
         return counts.sorted { ($1.value, $0.key.code) < ($0.value, $1.key.code) }
             .map { "\($0.key.code) \($0.value)" }.joined(separator: ", ")
     }

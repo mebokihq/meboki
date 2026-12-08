@@ -1,7 +1,7 @@
 import AppKit
 
 /// Settings › Appearance › Interface language: the language of Meboki's own text (menus, popups, Settings).
-/// The checked text stays English. macOS reads the app's `AppleLanguages` default once at launch, so a change
+/// The checked languages are separate (Settings › Writing › Languages). macOS reads the app's `AppleLanguages` default once at launch, so a change
 /// shows after a restart; "System language" removes the default and follows macOS (System Settings › General ›
 /// Language & Region, also its per-app list). Translations: `App/Localization/<lang>.lproj`,
 /// checked with `Scripts/check-strings.py`.

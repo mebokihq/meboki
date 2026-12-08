@@ -511,9 +511,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         menu.addItem(NSMenuItem(title: String(localized: "Show Server Log"), action: #selector(showLog), keyEquivalent: ""))
         #if DEBUG
         menu.addItem(NSMenuItem(title: "Component Gallery (Debug)", action: #selector(showGallery), keyEquivalent: ""))
-        let languagesBeta = NSMenuItem(title: "Check Other Languages: Beta (Debug)", action: #selector(toggleLanguagesBeta), keyEquivalent: "")
-        languagesBeta.state = settings.checkLanguagesBeta ? .on : .off
-        menu.addItem(languagesBeta)
         menu.addItem(buildLicenceDebugMenu())
         #endif
         menu.addItem(.separator())
@@ -1502,12 +1499,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     @objc private func showLog() { NSWorkspace.shared.open(ServerManager.logURL) }
     #if DEBUG
     @objc private func showGallery() { DesignGallery.show(activate: true) }
-    /// languages/PLAN.md stage 2: the shared prompt for all languages. The next check uses it.
-    @objc private func toggleLanguagesBeta(_ sender: NSMenuItem) {
-        settings.checkLanguagesBeta.toggle()
-        sender.state = settings.checkLanguagesBeta ? .on : .off
-        Log.write("languages beta \(settings.checkLanguagesBeta ? "on" : "off")")
-    }
     #endif
     @objc private func unloadModel() {
         server.unloadNow()
@@ -1696,13 +1687,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         let useIsland = settings.effectivePopupStyle == .island
         if useIsland { island.showChecking(model: modelName, field: snap.frame) }
 
-        // Settings › Writing and Settings › Apps (stage 9). Only the English variant reaches the model: it picks
-        // the session's system prompt, the same string for every request until the user switches US/UK, so the
-        // server keeps its prompt cache. Level, casual and protection filter the edits.
+        // Settings › Writing and Settings › Apps (stage 9). Only the prompt choice reaches the model (English variant,
+        // and the shared prompt when a language besides English is checked): the same string for every request
+        // until the user changes those settings, so the server keeps its prompt cache. The rest filters the edits.
         let options = settings.checkOptions(for: front.bundleIdentifier)
         Log.write("check: \(options.variant.rawValue), \(options.level.rawValue)"
             + (options.casual ? ", casual" : "") + (options.protectTokens ? ", protect" : "")
-            + (options.englishOnly ? ", English only" : "")
+            + ", languages \(TextLanguage.supported.filter { options.languages.contains($0) }.map(\.code).joined(separator: "+"))"
+            + (options.otherLanguages == .skip ? ", others skipped" : "")
             + (cloudProvider.map { ", cloud \($0.rawValue) \(settings.cloudModel.id)" } ?? "")
             + (usingApple ? ", \(AppleModel.displayName)" : ""))
         // With an empty cache the pipeline sends exactly what `ProofreadEngine` would (whole paragraphs); its
@@ -1743,13 +1735,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
                                                         in: snap.text, scopeLocation: scope.location)
                 let list = FixList(text: scopeText, edits: usable)
                 if result.foreignChunks > 0 {
-                    Log.write("check: \(result.foreignChunks) paragraph(s) not in English, not sent")
+                    Log.write("check: \(result.foreignChunks) paragraph(s) in other languages, not sent"
+                        + (TextLanguage.logSummary(result.skippedLanguages, always: true).map { " (\($0))" } ?? ""))
                 }
                 if let langs = TextLanguage.logSummary(result.languages) { Log.write("check: sentences by language: \(langs)") }
                 if list.isEmpty, result.foreignChunks > 0, result.foreignChunks == result.totalChunks {
-                    // Nothing in the text is English (`LanguageGate`): say so instead of "No mistakes found".
-                    self.toast(.info, String(localized: "This text isn't in English."), detail: String(localized: "Meboki checks English only"),
-                               near: snap.frame)
+                    // Nothing in the text is in a checked language: say which instead of "No mistakes found".
+                    let m = Self.skippedLanguageMessage(result.skippedLanguages)
+                    self.toast(.info, m.title, detail: m.detail, near: snap.frame)
                     return
                 }
                 if list.isEmpty, result.totalChunks > 0, result.protectedChunks == result.totalChunks {
@@ -1767,7 +1760,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
                         notes.append(String(localized: "\(Self.paragraphs(result.skippedChunks, veryLong: true)) skipped"))
                     }
                     if result.foreignChunks > 0 {
-                        notes.append(String(localized: "\(Self.paragraphs(result.foreignChunks)) not in English skipped"))
+                        notes.append(String(localized: "\(Self.paragraphs(result.foreignChunks)) in other languages skipped"))
                     }
                     self.toast(.success, String(localized: "No mistakes found."), detail: notes.isEmpty ? nil : notes.joined(separator: " · "),
                                near: snap.frame)
@@ -1802,6 +1795,21 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
 
     /// "1 paragraph", "3 very long paragraphs".
+    /// The toast when nothing in the text is in a checked language: names the language when there is one.
+    static func skippedLanguageMessage(_ skipped: [TextLanguage: Int]) -> (title: String, detail: String) {
+        let langs = skipped.keys.filter { $0 != .unsure }
+        guard langs.count == 1, let l = langs.first else {
+            return (String(localized: "Meboki doesn't check this text's language."),
+                    String(localized: "Languages are set in Settings › Writing"))
+        }
+        if TextLanguage.supported.contains(l) {
+            return (String(localized: "\(l.displayName) is turned off."),
+                    String(localized: "Turn it on in Settings › Writing › Languages"))
+        }
+        return (String(localized: "Meboki doesn't check \(l.displayName)."),
+                String(localized: "Settings › Writing › Other languages can check it anyway"))
+    }
+
     private static func paragraphs(_ n: Int, veryLong: Bool = false) -> String {
         if veryLong {
             return n == 1 ? String(localized: "\(n) very long paragraph") : String(localized: "\(n) very long paragraphs")
@@ -2406,7 +2414,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
         if update.done {
             Log.write("live check: \(s.list.pendingCount) pending, \(result.requests) request(s)"
-                + (result.foreignChunks > 0 ? ", \(result.foreignChunks) paragraph(s) not in English" : "")
+                + (result.foreignChunks > 0 ? ", \(result.foreignChunks) paragraph(s) in other languages" : "")
                 + (TextLanguage.logSummary(result.languages).map { ", languages: \($0)" } ?? ""))
         }
         // The card stays on its fix while the check still has it.
@@ -3403,7 +3411,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
                                             in: update.text, scopeLocation: 0)
         if result.requests > 0 || !edits.isEmpty {
             Log.write("auto check: \(edits.count) fix(es), \(result.requests) request(s)"
-                + (result.foreignChunks > 0 ? ", \(result.foreignChunks) paragraph(s) not in English" : "")
+                + (result.foreignChunks > 0 ? ", \(result.foreignChunks) paragraph(s) in other languages" : "")
                 + (TextLanguage.logSummary(result.languages).map { ", languages: \($0)" } ?? ""))
         }
         guard !edits.isEmpty else { return }

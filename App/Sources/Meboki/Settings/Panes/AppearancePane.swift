@@ -16,7 +16,7 @@ struct AppearancePane: View {
         VStack(alignment: .leading, spacing: 0) {
             SettingsGroupHeader("Language", first: true)
             SettingsGroup {
-                SettingsRow("Interface language", subtitle: "The checked text stays English.") {
+                SettingsRow("Interface language", subtitle: "Checked languages are set in Writing.") {
                     // A menu, not a segmented control: it stays narrow in every language and takes more later.
                     Picker("Interface language", selection: Binding(get: { language }, set: { new in
                         language = new

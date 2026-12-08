@@ -66,8 +66,12 @@ final class AppSettings: ObservableObject {
         casualMode = defaults.object(forKey: Key.casualMode) as? Bool ?? true
         protectTokens = defaults.object(forKey: Key.protectTokens) as? Bool ?? true
         oxfordComma = defaults.object(forKey: Key.oxfordComma) as? Bool ?? false
-        skipNonEnglish = defaults.object(forKey: Key.skipNonEnglish) as? Bool ?? false
-        checkLanguagesBeta = defaults.object(forKey: Key.checkLanguagesBeta) as? Bool ?? false
+        // The stage 2 hidden switch (never shipped) turned German on.
+        checkedLanguages = Self.storedLanguages(defaults)
+            ?? TextLanguage.defaultChecked(preferred: Locale.preferredLanguages)
+                .union(defaults.bool(forKey: Key.checkLanguagesBeta) ? [.german] : [])
+        otherLanguages = OtherLanguages(rawValue: defaults.string(forKey: Key.otherLanguages) ?? "")
+            ?? OtherLanguages.migrated(skipNonEnglish: defaults.object(forKey: Key.skipNonEnglish) as? Bool)
         germanVariant = GermanVariant(rawValue: defaults.string(forKey: Key.germanVariant) ?? "")
             ?? GermanVariant.forRegion(Locale.current.region?.identifier)
         underlineAsYouType = defaults.object(forKey: Key.underlineAsYouType) as? Bool ?? true
@@ -125,8 +129,12 @@ final class AppSettings: ObservableObject {
         static let casualMode = "casualMode"
         static let protectTokens = "protectTokens"
         static let oxfordComma = "oxfordComma"
+        /// Before 2026-12-08: "Skip text that isn't English" (Bool). Read once to migrate `otherLanguages`.
         static let skipNonEnglish = "skipNonEnglish"
+        /// The stage 2 hidden switch (2026-12-08, never shipped): turned German on. Read once.
         static let checkLanguagesBeta = "checkLanguagesBeta"
+        static let checkedLanguages = "checkedLanguages"
+        static let otherLanguages = "otherLanguages"
         static let germanVariant = "germanVariant"
         static let underlineAsYouType = "underlineAsYouType"
         static let legacyPausedApps = "pausedApps"
@@ -192,20 +200,27 @@ final class AppSettings: ObservableObject {
         didSet { defaults.set(oxfordComma, forKey: Key.oxfordComma) }
     }
 
-    /// Skip text that isn't English (`LanguageGate`): it's never sent to the model. Default off.
-    @Published var skipNonEnglish: Bool {
-        didSet { defaults.set(skipNonEnglish, forKey: Key.skipNonEnglish) }
+    /// Settings › Writing › Languages: the languages checked (English, German, Dutch, Italian, Spanish; the last four
+    /// in beta). Any besides English switches the session to the shared prompt (`CheckOptions.sharedPrompt`).
+    /// Default (languages/PLAN.md D11): English plus any of the four in the Mac's preferred languages.
+    @Published var checkedLanguages: Set<TextLanguage> {
+        didSet { defaults.set(TextLanguage.supported.filter { checkedLanguages.contains($0) }.map(\.code), forKey: Key.checkedLanguages) }
     }
 
-    /// Hidden switch for checking German, Dutch, Italian and Spanish (no UI yet; DEBUG menu, or
-    /// `defaults write com.meboki.app checkLanguagesBeta -bool true`): the shared prompt for all languages
-    /// (`Prompt.multi`) instead of the English one. Default off.
-    @Published var checkLanguagesBeta: Bool {
-        didSet { defaults.set(checkLanguagesBeta, forKey: Key.checkLanguagesBeta) }
+    /// Settings › Writing › Other languages: text in a language that isn't checked is skipped or checked anyway.
+    /// Default skip (D3); a user who had turned "Skip text that isn't English" off keeps checking everything.
+    @Published var otherLanguages: OtherLanguages {
+        didSet { defaults.set(otherLanguages.rawValue, forKey: Key.otherLanguages) }
     }
 
-    /// German spelling (no UI yet): Switzerland drops fixes that only write ß, and adds a line to the shared prompt.
-    /// Default from the Mac's region (Switzerland, Liechtenstein); stored only once set.
+    static func storedLanguages(_ defaults: UserDefaults) -> Set<TextLanguage>? {
+        guard let codes = defaults.stringArray(forKey: Key.checkedLanguages) else { return nil }
+        return Set(codes.map(TextLanguage.init(code:)).filter { TextLanguage.supported.contains($0) })
+    }
+
+    /// German spelling (Settings › Writing, shown when German is checked): Switzerland drops fixes that only
+    /// write ß, and adds a line to the shared prompt. Default from the Mac's region (Switzerland, Liechtenstein);
+    /// stored only once set.
     @Published var germanVariant: GermanVariant {
         didSet { defaults.set(germanVariant.rawValue, forKey: Key.germanVariant) }
     }
@@ -488,14 +503,13 @@ final class AppSettings: ObservableObject {
     /// What a check in `bundleID` uses (design_code.md §8.2, §8.4).
     func checkOptions(for bundleID: String?) -> CheckOptions {
         CheckOptions(variant: englishVariant, level: effectiveCheckLevel, casual: isCasual(bundleID), protectTokens: protectTokens,
-                     oxfordComma: oxfordComma, englishOnly: skipNonEnglish, sharedPrompt: checkLanguagesBeta,
+                     oxfordComma: oxfordComma, languages: checkedLanguages, otherLanguages: otherLanguages,
                      germanVariant: germanVariant)
     }
 
     /// What picks the session's system prompt (prewarm, cloud, the pipelines).
     var promptChoice: PromptChoice {
-        PromptChoice(variant: englishVariant, shared: checkLanguagesBeta,
-                     germanVariant: checkLanguagesBeta ? germanVariant : .standard)
+        checkOptions(for: nil).prompt
     }
 
     /// Remembers an app the user checked in, for Settings › Apps.

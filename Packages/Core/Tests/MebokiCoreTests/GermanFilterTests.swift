@@ -14,11 +14,14 @@ import Testing
 
     // MARK: Prompt
 
-    @Test func sharedPromptOnlyBehindTheSwitch() {
+    @Test func sharedPromptOnlyWithAnotherLanguage() {
         #expect(Prompt.system(for: PromptChoice()) == Prompt.system)
         #expect(Prompt.system(for: PromptChoice(variant: .uk)) == Prompt.systemUK)
         #expect(Prompt.system(for: PromptChoice(shared: true)) == Prompt.multi)
-        #expect(Prompt.system(for: CheckOptions(sharedPrompt: true)) == Prompt.multi)
+        #expect(Prompt.system(for: CheckOptions(languages: [.english, .german])) == Prompt.multi)
+        #expect(Prompt.system(for: CheckOptions(languages: [.spanish])) == Prompt.multi)
+        // English only: today's English prompt (user decision 2026-12-08).
+        #expect(Prompt.system(for: CheckOptions(languages: [.english])) == Prompt.system)
         // The Swiss line only reaches the shared prompt.
         #expect(Prompt.system(for: CheckOptions(germanVariant: .swiss)) == Prompt.system)
         let ch = Prompt.system(for: PromptChoice(shared: true, germanVariant: .swiss))
@@ -41,7 +44,7 @@ import Testing
         let fake = FakeCorrector([("We was", "We were")])
         let pipe = CheckPipeline(client: fake)
         _ = try await pipe.check("We was late.")
-        await pipe.setOptions(CheckOptions(sharedPrompt: true))
+        await pipe.setOptions(CheckOptions(languages: [.english, .dutch]))
         _ = try await pipe.check("We was late.")
         #expect(fake.calls == ["We was late.", "We was late."])
     }

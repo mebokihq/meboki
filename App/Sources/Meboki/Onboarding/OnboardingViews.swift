@@ -235,6 +235,16 @@ private struct StatusLine: View {
 private struct WelcomePage: View {
     let appleModel: AppleModelAvailability
 
+    /// "Also checks German (beta)." when the Mac's languages include German, Dutch, Italian or Spanish, which are
+    /// turned on by default then (languages/PLAN.md §7.1, D11). Nil for an English-only Mac.
+    static var alsoChecks: String? {
+        let names = TextLanguage.supported.filter { $0 != .english && AppSettings.shared.checkedLanguages.contains($0) }
+            .map(\.displayName)
+        guard !names.isEmpty else { return nil }
+        let list = ListFormatter.localizedString(byJoining: names)
+        return String(localized: "Also checks \(list) (beta).")
+    }
+
     var body: some View {
         VStack(spacing: 0) {
             AppIconView(size: 84)
@@ -250,6 +260,12 @@ private struct WelcomePage: View {
                 .multilineTextAlignment(.center)
                 .lineSpacing(3)
                 .padding(.top, 8)
+            if let also = Self.alsoChecks {
+                Text(also)
+                    .font(.system(size: 12.5))
+                    .foregroundStyle(DS.textSecondary)
+                    .padding(.top, 6)
+            }
             VStack(alignment: .leading, spacing: 16) {
                 feature("text.badge.checkmark", 0x0A84FF, String(localized: "Underlines in any app"),
                         String(localized: "Mail, Notes, Slack, browsers and more. Click an underline to see the fix."))

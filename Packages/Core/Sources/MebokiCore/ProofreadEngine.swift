@@ -21,11 +21,13 @@ public struct ProofreadEngine: Sendable {
         public var rejectedChunks: Int
         /// Paragraphs too long to check.
         public var skippedChunks: Int
-        /// Paragraphs not sent because they aren't in English (`LanguageGate`). A foreign sentence inside an
+        /// Paragraphs not sent because their language isn't checked (`CheckOptions.skips`). Such a sentence inside an
         /// English paragraph isn't counted.
         public var foreignChunks: Int = 0
         /// Sentences sent to the model, by the language their filters used (`LanguageDetector`), for the log.
         public var languages: [TextLanguage: Int] = [:]
+        /// Sentences not sent because their language isn't checked, by language.
+        public var skippedLanguages: [TextLanguage: Int] = [:]
     }
 
     /// Chunk = one paragraph (line), trimmed. Returns UTF-16 ranges relative to `text`.
@@ -113,23 +115,22 @@ public struct ProofreadEngine: Sendable {
         var edits: [Edit] = []
         var rejected = 0, skipped = 0, foreign = 0
         var languages: [TextLanguage: Int] = [:]
+        var skippedLanguages: [TextLanguage: Int] = [:]
         for (i, p) in ranges.enumerated() {
             try Task.checkCancellation()
             progress?(i, ranges.count)
             if p.length > maxChunkLength { skipped += 1; continue }
             // A paragraph inside a code block: nothing the model may change.
             if ProtectedTokens.covers(protected, p) { continue }
-            // Text that isn't English never goes to the model when the gate is on. The rest is sent as runs of
-            // sentences in one language, one request each: what `CheckPipeline` sends with an empty cache.
+            // Text in a language that isn't checked never goes to the model ("Other languages: Skip"). The rest is
+            // sent as runs of sentences in one language, one request each: what `CheckPipeline` sends with an
+            // empty cache.
             let sentences = CheckPipeline.sentences(in: ns, range: p)
-            var other = Set<Int>()
-            if options.englishOnly {
-                other = LanguageGate.foreignSentences(paragraph: p, sentences: sentences, blanked: blanked,
-                                                      isForeign: { LanguageGate.foreignLanguage($0) != nil })
-                if other.count == sentences.count { foreign += 1; continue }
-            }
             let langs = LanguageDetector.sentenceLanguages(paragraph: p, sentences: sentences, blanked: blanked,
                                                            detect: detect, field: fieldLanguage)
+            let other = Set(langs.indices.filter { options.skips(langs[$0]) })
+            for i in other { skippedLanguages[langs[i], default: 0] += 1 }
+            if other.count == sentences.count { foreign += 1; continue }
             for run in LanguageDetector.runs(langs, excluded: other) {
                 let r = NSUnionRange(sentences[run.lowerBound], sentences[run.upperBound])
                 let language = langs[run.lowerBound]
@@ -160,6 +161,6 @@ public struct ProofreadEngine: Sendable {
         }
         progress?(ranges.count, ranges.count)
         return Result(edits: edits, rejectedChunks: rejected, skippedChunks: skipped, foreignChunks: foreign,
-                      languages: languages)
+                      languages: languages, skippedLanguages: skippedLanguages)
     }
 }

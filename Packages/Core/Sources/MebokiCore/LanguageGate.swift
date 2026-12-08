@@ -86,16 +86,21 @@ public enum LanguageGate {
         return out
     }
 
-    /// Sentence ranges (UTF-16) of `text` a check leaves out because they aren't English: what
-    /// `ProofreadEngine` and `CheckPipeline` skip, paragraph by paragraph. For `eval/language_report.py`.
-    public static func foreignRanges(in text: String) -> [NSRange] {
+    /// Sentence ranges (UTF-16) of `text` a check leaves out with `options` (default: English only, other
+    /// languages skipped): what `ProofreadEngine` and `CheckPipeline` skip, from the sentences' languages
+    /// (`LanguageDetector.sentenceLanguages`, `CheckOptions.skips`). For `eval/language_report.py`.
+    public static func foreignRanges(in text: String,
+                                     options: CheckOptions = CheckOptions(otherLanguages: .skip)) -> [NSRange] {
         let ns = text as NSString
         let blanked = blanked(text)
-        return ProofreadEngine.chunks(of: text).flatMap { p -> [NSRange] in
+        let paragraphs = ProofreadEngine.chunks(of: text)
+        let field = LanguageDetector.fieldLanguage(paragraphs: paragraphs, sentences: { CheckPipeline.sentences(in: ns, range: $0) },
+                                                   blanked: blanked, detect: LanguageDetector.language(of:))
+        return paragraphs.flatMap { p -> [NSRange] in
             let sentences = CheckPipeline.sentences(in: ns, range: p)
-            let found = foreignSentences(paragraph: p, sentences: sentences, blanked: blanked,
-                                         isForeign: { foreignLanguage($0) != nil })
-            return found.sorted().map { sentences[$0] }
+            let langs = LanguageDetector.sentenceLanguages(paragraph: p, sentences: sentences, blanked: blanked,
+                                                           detect: LanguageDetector.language(of:), field: { field })
+            return sentences.indices.filter { options.skips(langs[$0]) }.map { sentences[$0] }
         }
     }
 

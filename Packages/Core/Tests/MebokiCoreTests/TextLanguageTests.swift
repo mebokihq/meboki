@@ -222,4 +222,36 @@ import Testing
         #expect(TextLanguage.logSummary([.english: 4, .unsure: 1]) == nil)
         #expect(TextLanguage.logSummary([.english: 4, .german: 2]) == "en 4, de 2")
     }
+
+    // MARK: Checked languages (stage 4)
+
+    @Test func defaultsAndMigration() {
+        #expect(TextLanguage.defaultChecked(preferred: ["en-US"]) == [.english])
+        #expect(TextLanguage.defaultChecked(preferred: ["nl-BE", "en-GB", "fr-FR"]) == [.english, .dutch])
+        #expect(TextLanguage.defaultChecked(preferred: ["de-CH", "es-419", "it"]) == [.english, .german, .spanish, .italian])
+        #expect(OtherLanguages.migrated(skipNonEnglish: nil) == .skip)
+        #expect(OtherLanguages.migrated(skipNonEnglish: true) == .skip)
+        #expect(OtherLanguages.migrated(skipNonEnglish: false) == .check)
+    }
+
+    @Test func whatIsSkipped() {
+        let o = CheckOptions(languages: [.english, .german], otherLanguages: .skip)
+        #expect(!o.skips(.english) && !o.skips(.german) && !o.skips(.unsure))
+        #expect(o.skips(.dutch) && o.skips(.other("fr")))
+        #expect(!CheckOptions(languages: [.english], otherLanguages: .check).skips(.other("fr")))
+    }
+
+    /// German off, other languages skipped: the German paragraph isn't sent and is named; the English one is.
+    @Test func turnedOffLanguageIsSkippedAndNamed() async throws {
+        let fake = FakeCorrector([("We was", "We were")])
+        let text = "Ich habe morgen leider keine Zeit für das Meeting mit dem Team.\n\nWe was there yesterday with the whole team."
+        let r = try await CheckPipeline(client: fake, options: CheckOptions(languages: [.english], otherLanguages: .skip)).check(text)
+        #expect(fake.calls == ["We was there yesterday with the whole team."])
+        #expect(r.foreignChunks == 1)
+        #expect(r.skippedLanguages == [.german: 1])
+        // Turned on: sent, with the shared prompt.
+        let fake2 = FakeCorrector([])
+        _ = try await CheckPipeline(client: fake2, options: CheckOptions(languages: [.english, .german], otherLanguages: .skip)).check(text)
+        #expect(fake2.calls.count == 2)
+    }
 }

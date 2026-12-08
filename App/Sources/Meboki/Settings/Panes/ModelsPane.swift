@@ -49,6 +49,11 @@ struct ModelsPane: View {
                 }
             }
             .clipShape(RoundedRectangle(cornerRadius: DS.Radius.group, style: .continuous))
+            if settings.checkedLanguages.contains(where: { $0 != .english }) {
+                // languages/PLAN.md §5.2 B (decision D7): one plain line while the other languages are in beta.
+                SettingsFootnote(symbol: "globe",
+                                 text: "German, Dutch, Italian and Spanish are checked less accurately than English. For the best results in these languages use Gemma 4 E4B or a cloud model.")
+            }
             SettingsGroupHeader("Details")
             SettingsGroup {
                 if inspectingApple {

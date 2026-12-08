@@ -79,7 +79,8 @@ import Testing
 
     // MARK: Engine and pipeline
 
-    private let on = CheckOptions(englishOnly: true)
+    /// English only, other languages skipped (what "Skip text that isn't English" became).
+    private let on = CheckOptions(otherLanguages: .skip)
 
     private let fixes = [("We was", "We were"), ("tomorow", "tomorrow"), ("Zeit", "time"), ("dont", "don't")]
     private let german = "Ich habe morgen leider keine Zeit für das Meeting mit dem Team."
@@ -108,7 +109,7 @@ import Testing
     }
 
     @Test func offByDefaultSendsEverything() async throws {
-        #expect(CheckOptions().englishOnly == false)
+        #expect(CheckOptions().otherLanguages == .check)
         let fake = FakeCorrector(fixes)
         let pipe = CheckPipeline(client: fake)
         let r = try await pipe.check(text)

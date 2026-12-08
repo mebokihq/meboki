@@ -13,8 +13,9 @@ import Foundation
 ///   joins, as one unit.
 /// - The cursor's paragraph goes first, then the others by distance from the cursor; `Scope.visible`
 ///   and `Scope.maxLength` limit what one pass looks at.
-/// - Text that isn't English (`LanguageGate`) is never sent: a foreign paragraph is skipped, and a foreign
-///   sentence inside an English paragraph splits the request around it, as in `ProofreadEngine`.
+/// - Text in a language that isn't checked (`CheckOptions.skips`: not in `languages`, with "Other languages:
+///   Skip") is never sent: such a paragraph is skipped, and such a sentence inside another paragraph splits the
+///   request around it, as in `ProofreadEngine`.
 /// - Each sentence has a language (`LanguageDetector.sentenceLanguages`, cached per blanked text): it picks the
 ///   sentence's post-filters, and a request never spans two languages.
 ///
@@ -46,9 +47,6 @@ public actor CheckPipeline {
     static func tokenCost(_ span: String) -> Int { 2 * span.utf16.count + 300 }
 
     private var cache = Cache()
-    /// Blanked sentence or paragraph text → not English (`LanguageGate`). The recognizer costs about 0.5 ms a
-    /// call, too much for every sentence of a long field on every typing pause.
-    private var languageCache: [String: Bool] = [:]
     /// Blanked sentence or paragraph text → its language (`LanguageDetector`), which picks the post-filters and
     /// splits a request where the language changes. Same cost as the gate's recognizer call.
     private var detectedCache: [String: TextLanguage] = [:]
@@ -77,7 +75,6 @@ public actor CheckPipeline {
 
     public func clearCache() {
         cache.removeAll()
-        languageCache.removeAll()
         detectedCache.removeAll()
         leansCache.removeAll()
     }
@@ -85,14 +82,6 @@ public actor CheckPipeline {
     /// Tests: puts a correction for `text` (one sentence or a unit) straight into the cache.
     func seed(_ text: String, _ corrected: String, prompt: PromptChoice = PromptChoice()) {
         cache.set(Cache.Key(prompt: prompt, text: text), .corrected(corrected), capacity: cacheCapacity)
-    }
-
-    private func isForeign(_ blanked: String) -> Bool {
-        if let known = languageCache[blanked] { return known }
-        let foreign = LanguageGate.foreignLanguage(blanked) != nil
-        if languageCache.count >= cacheCapacity { languageCache.removeAll() }
-        languageCache[blanked] = foreign
-        return foreign
     }
 
     /// The language of one blanked text (`LanguageDetector.language(of:)`), cached.
@@ -149,12 +138,15 @@ public actor CheckPipeline {
         public var rejectedChunks: Int
         /// Paragraphs too long to check.
         public var skippedChunks: Int
-        /// Paragraphs not sent because they aren't in English (`LanguageGate`). A foreign sentence inside an
+        /// Paragraphs not sent because their language isn't checked (`CheckOptions.skips`). Such a sentence inside an
         /// English paragraph isn't counted.
         public var foreignChunks: Int = 0
         /// Sentences of the checked paragraphs (cached or sent) by the language their filters used
         /// (`LanguageDetector`), for the log.
         public var languages: [TextLanguage: Int] = [:]
+        /// Sentences not sent because their language isn't checked (`CheckOptions.skips`), by language: for the
+        /// toast that names the language when nothing else was checked.
+        public var skippedLanguages: [TextLanguage: Int] = [:]
         /// Paragraphs not sent because protected text (code, links) covers all of them.
         public var protectedChunks: Int = 0
         /// Paragraphs left out by `Scope.visible` or `Scope.maxLength`.
@@ -201,10 +193,11 @@ public actor CheckPipeline {
         var rejected = 0, skipped = 0, foreignChunks = 0, protectedChunks = 0, requests = 0
         var covered: [NSRange] = []
         var languageCounts: [TextLanguage: Int] = [:]
+        var skippedCounts: [TextLanguage: Int] = [:]
         func result(complete: Bool) -> Result {
             let edits = found.keys.sorted().flatMap { found[$0]! }
             return Result(edits: edits, rejectedChunks: rejected, skippedChunks: skipped, foreignChunks: foreignChunks,
-                          languages: languageCounts, protectedChunks: protectedChunks,
+                          languages: languageCounts, skippedLanguages: skippedCounts, protectedChunks: protectedChunks,
                           deferredChunks: paragraphs.count - selected.count, requests: requests, complete: complete,
                           covered: covered.sorted { $0.location < $1.location }, totalChunks: selected.count)
         }
@@ -220,15 +213,12 @@ public actor CheckPipeline {
             let pr = paragraphs[p]
             guard pr.length <= maxChunkLength, !ProtectedTokens.covers(protected, pr) else { return nil }
             let sentences = Self.sentences(in: ns, range: pr)
-            var foreign = Set<Int>()
-            if options.englishOnly {
-                foreign = LanguageGate.foreignSentences(paragraph: pr, sentences: sentences, blanked: blanked,
-                                                        isForeign: { isForeign($0) })
-                if foreign.count == sentences.count { return nil }
-            }
             let languages = LanguageDetector.sentenceLanguages(paragraph: pr, sentences: sentences, blanked: blanked,
                                                                detect: { detect($0) }, field: fieldLanguage,
                                                                leansEnglish: { leansEnglish($0) })
+            // Sentences in a language that isn't checked (with "Other languages: Skip"): never sent, no fixes.
+            let foreign = Set(languages.indices.filter { options.skips(languages[$0]) })
+            if foreign.count == sentences.count { return nil }
             return Plan(sentences: sentences, foreign: foreign, languages: languages)
         }
         func units(_ plan: Plan) -> [Unit] {
@@ -300,8 +290,23 @@ public actor CheckPipeline {
             // A paragraph inside a code block: nothing the model may change.
             if ProtectedTokens.covers(protected, pr) { protectedChunks += 1; covered.append(pr); continue }
             // Sentences that aren't English: never sent, never cached, and no edits inside them.
-            guard let pl = plan(p) else { foreignChunks += 1; covered.append(pr); continue }
-            for (i, l) in pl.languages.enumerated() where !pl.foreign.contains(i) { languageCounts[l, default: 0] += 1 }
+            guard let pl = plan(p) else {
+                foreignChunks += 1
+                covered.append(pr)
+                // Plan again only to count which languages were skipped (cached labels: cheap).
+                if pr.length <= maxChunkLength, !ProtectedTokens.covers(protected, pr) {
+                    let s = Self.sentences(in: ns, range: pr)
+                    for l in LanguageDetector.sentenceLanguages(paragraph: pr, sentences: s, blanked: blanked,
+                                                                detect: { detect($0) }, field: fieldLanguage,
+                                                                leansEnglish: { leansEnglish($0) }) {
+                        skippedCounts[l, default: 0] += 1
+                    }
+                }
+                continue
+            }
+            for (i, l) in pl.languages.enumerated() {
+                if pl.foreign.contains(i) { skippedCounts[l, default: 0] += 1 } else { languageCounts[l, default: 0] += 1 }
+            }
             let sentences = pl.sentences, foreign = pl.foreign
             func resolveUnits() -> [Unit] { units(pl) }
             var failed = Set<Int>()  // sentence indices whose request failed in this pass (not cached)
