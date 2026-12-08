@@ -44,10 +44,10 @@ if [ $code -ne 0 ]; then
   fi
   exit 1
 fi
-echo "Apple Intelligence is available. About 20–40 minutes; keep this window open."
+echo "Apple Intelligence is available. About 40–70 minutes; keep this window open."
 echo
 
-STEPS=9
+STEPS=12
 n=0
 step() {  # step "title" output-name runner-args...
   n=$((n + 1))
@@ -69,6 +69,9 @@ step "4 requests at a time" lanes4-us --cases cases.jsonl --prompt us --lanes 4
 step "Long-field page, 1 at a time" page-l1 --cases page.jsonl --prompt us
 step "Long-field page, 2 at a time" page-l2 --cases page.jsonl --prompt us --lanes 2
 step "Long-field page, 4 at a time" page-l4 --cases page.jsonl --prompt us --lanes 4
+step "Quality, shared prompt for all languages" quality-multi --cases cases.jsonl --prompt multi
+step "German, Dutch, Italian, Spanish (445 cases), shared prompt" ml-multi --cases ml_cases.jsonl --prompt multi
+step "German, Dutch, Italian, Spanish, English prompt (what the app sends today)" ml-us --cases ml_cases.jsonl --prompt us
 
 ZIP="$KIT/meboki-bench-results.zip"
 rm -f "$ZIP"

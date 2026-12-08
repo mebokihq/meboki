@@ -18,6 +18,13 @@ public enum EditFilter {
     public static func apply(_ edits: [Edit], in chunk: String, options: CheckOptions, protected: [NSRange],
                              languages: LanguageMap = .uniform(.unsure)) -> [Edit] {
         let numbers = numberRanges(in: chunk)
+        // For text too short to label (a chat line alone in its field), the language it leans to: its chat words and
+        // lowercase style are kept too, on top of the English rules. Only ever drops fixes.
+        var leanFound = false, leanCache: TextLanguage?
+        func lean() -> TextLanguage? {
+            if !leanFound { leanFound = true; leanCache = leaning(chunk, protected: protected) }
+            return leanCache
+        }
         return edits.flatMap { dropNoise($0, in: chunk, numbers: numbers) }.flatMap { e -> [Edit] in
             if options.protectTokens, ProtectedTokens.touches(e.range, protected) { return [] }
             let language = languages.language(for: e.range)
@@ -30,16 +37,17 @@ public enum EditFilter {
                 if options.variant == .uk, singularizesCollective(e, in: chunk) { return [] }
             }
             if expandsSlang(e, language: language) { return [] }
-            // Parts that are never right in German: a chat word spelled out ("nen gefallen" → "einen Gefallen" keeps
-            // only the capital), a capital or a final period added to text written all in lowercase (chat:
-            // "gibts heute noch kuchen?"),
-            // and, in Swiss Standard German, "ss" → "ß".
+            // Parts that are never right in German, Dutch, Italian or Spanish: a chat word spelled out ("nen gefallen"
+            // → "einen Gefallen" keeps only the capital), a capital or a final period added to text written all in
+            // lowercase (chat: "gibts heute noch kuchen?"), and, in Swiss Standard German, "ss" → "ß".
+            let rulesLanguage = language == .unsure ? (lean() ?? .unsure) : language
+            let data = LanguageData.of(rulesLanguage)
             let swiss = language == .german && options.germanVariant == .swiss
-            let lowercaseText = language == .german && writtenInLowercase(chunk)
-            let parts = language == .german
+            let lowercaseText = data != nil && writtenInLowercase(chunk)
+            let parts = data != nil
                 ? keepParts(of: e, in: chunk) { p in
-                    !expandsSlang(p, language: language) && !(swiss && isSharpS(p))
-                        && !(lowercaseText && (isCaseOnly(p) || addsFinalPeriod(p, in: chunk)))
+                    !expandsSlang(p, language: rulesLanguage) && !(swiss && isSharpS(p))
+                        && !(lowercaseText && onlyTidies(p, in: chunk))
                 }
                 : [e]
             return parts.flatMap { e -> [Edit] in
@@ -51,8 +59,8 @@ public enum EditFilter {
                 let commas: [Edit]
                 if english {
                     commas = keepParts(of: e, in: chunk) { allowsSerialComma($0, in: chunk, oxford: options.oxfordComma) }
-                } else if SerialComma.conjunctions[language] != nil {
-                    // No serial comma in German: an added one is dropped, a removed one is a fix.
+                } else if data != nil, language != .unsure {
+                    // No serial comma in these languages: an added one is dropped, a removed one is a fix.
                     commas = keepParts(of: e, in: chunk) { SerialComma.change($0, in: chunk, language: language) <= 0 }
                 } else {
                     commas = [e]
@@ -184,13 +192,17 @@ public enum EditFilter {
         return false
     }
 
-    /// Abbreviations that end with a period but don't end a sentence ("e.g. the", "Dr. smith" stays a fix). English
-    /// and German together: the list only keeps a lowercase word after them from counting as a sentence start, and
-    /// none of the German ones ends an English sentence ("bzw. die", "Nr. fünf", "z. B." is caught as one letter).
+    /// Abbreviations that end with a period but don't end a sentence ("e.g. the", "Dr. smith" stays a fix). English,
+    /// German, Dutch, Italian and Spanish together: the list only keeps a lowercase word after them from counting as
+    /// a sentence start, and none of them ends a sentence in another language ("bzw. die", "Nr. fünf", "bijv. de",
+    /// "ecc. per", "Sra. López"; "z. B." is caught as one letter).
     static let abbreviations: Set<String> = ["e.g", "i.e", "etc", "vs", "mr", "mrs", "ms", "dr", "st", "jr", "sr",
                                              "approx", "incl", "no", "fig", "cf", "al", "p", "pp", "vol", "ch",
                                              "bzw", "usw", "nr", "ca", "ggf", "hr", "fr", "str", "prof", "vgl", "inkl",
-                                             "evtl", "bspw", "sog", "ugs", "abs", "tel", "mio", "mrd"]
+                                             "evtl", "bspw", "sog", "ugs", "abs", "tel", "mio", "mrd",
+                                             "bijv", "dhr", "mevr", "blz", "ivm", "mbt", "zgn", "enz",
+                                             "sig", "sigg", "dott", "ecc", "pag", "avv", "ing",
+                                             "sra", "srta", "dra", "pág", "aprox", "ud", "uds", "núm", "avda", "dto"]
 
     /// When the edit lowercases the first letter of a sentence that follows ".", "!" or "?" (not an
     /// abbreviation): where that ending is (UTF-16). The lowercasing is noise unless the same fix also changes
@@ -292,26 +304,10 @@ public enum EditFilter {
         "fr", "ngl", "atm", "irl", "dm", "ooo", "wfh", "ttyl", "cya", "l8r", "w8", "2day", "2nite", "bday", "congrats",
     ]
 
-    /// German chat words and short forms the model spells out ("hab" → "habe", "gibts" → "gibt's", "nen" →
-    /// "einen", "ff" → "FF"): written on purpose, like English "u" or "lmk".
-    static let slangDE: Set<String> = [
-        "hab", "habs", "gibts", "isses", "issn", "nen", "ne", "nem", "nix", "nich", "net", "grad", "gradn", "ff", "lg",
-        "vg", "mfg", "kp", "hdl", "hdgdl", "wg", "bzw", "iwie", "iwas", "vllt", "vlt", "evtl", "jz", "jtz", "bissl",
-        "ok", "okay", "kk", "thx", "lol", "omg", "gn8", "n8", "mom", "moin", "tschö",
-        "sry", "ka", "gg", "nö", "nee", "jo", "joa", "jup", "gehts", "machts", "hats",
-        "wars", "kannste", "haste", "biste", "willste", "weisste", "weißte", "aufm", "aufn", "fürn", "fürs", "ausm",
-        // First person without its final -e, as people write in chat ("meld mich", "geh jetzt").
-        "meld", "mach", "geh", "komm", "sag", "find", "denk", "glaub", "schreib", "ruf", "hol", "bring", "brauch",
-        "schick", "frag", "bleib", "schau", "guck", "hoff", "wart",
-    ]
-
     /// The chat words of `language`: English for English and unsure text.
     static func slang(for language: TextLanguage) -> Set<String> {
-        switch language {
-        case .german: return slangDE
-        case .english, .unsure: return slang
-        default: return []
-        }
+        if language.usesEnglishFilters { return slang }
+        return LanguageData.of(language)?.slang ?? []
     }
 
     /// The edit replaces chat slang words with something else (and changes nothing but those words).
@@ -321,6 +317,15 @@ public enum EditFilter {
         return !words.isEmpty && words.allSatisfy { slang.contains($0) }
             && edit.replacement.lowercased().trimmingCharacters(in: .whitespaces)
                 != edit.original.lowercased().trimmingCharacters(in: .whitespaces)
+    }
+
+    /// The supported language other than English that short `chunk` leans to (`LanguageDetector.topGuess` at 60% or
+    /// more, no English function word), for text the detector leaves unsure.
+    static func leaning(_ chunk: String, protected: [NSRange]) -> TextLanguage? {
+        let blanked = LanguageGate.blanked(chunk, extra: protected) as String
+        guard LanguageGate.englishMarkerCount(blanked, upTo: 1) == 0,
+              let (l, p) = LanguageDetector.topGuess(blanked), p >= 0.6, LanguageData.of(l) != nil else { return nil }
+        return l
     }
 
     // MARK: Language leaks
@@ -364,6 +369,15 @@ public enum EditFilter {
         return letters > 0
     }
 
+    /// The edit only capitalizes, adds a "." at the very end of the chunk, or both ("luca" → "Luca." at the end).
+    static func onlyTidies(_ e: Edit, in chunk: String) -> Bool {
+        if isCaseOnly(e) || addsFinalPeriod(e, in: chunk) { return true }
+        guard NSMaxRange(e.range) == (chunk as NSString).length, e.replacement.hasSuffix("."),
+              !e.original.hasSuffix(".") else { return false }
+        let r = String(e.replacement.dropLast())
+        return r != e.original && r.lowercased() == e.original.lowercased()
+    }
+
     /// The edit only adds a "." at the very end of the chunk.
     static func addsFinalPeriod(_ e: Edit, in chunk: String) -> Bool {
         e.original.isEmpty && e.replacement == "." && e.range.location == (chunk as NSString).length
@@ -403,7 +417,7 @@ public enum EditFilter {
 
     // MARK: Casual
 
-    static let punctuation = CharacterSet(charactersIn: ".,!?;:…—–")
+    static let punctuation = CharacterSet(charactersIn: ".,!?;:…—–¿¡")
 
     /// Casual mode on the model's whole corrected text: words whose case alone changed keep the writer's
     /// case ("i" stays "i", "brb" stays "brb"), and punctuation the model added or removed is put back as

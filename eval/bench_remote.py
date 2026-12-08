@@ -73,7 +73,7 @@ def to_result(meta, rows):
         out_rows.append({"kind": c["kind"], "label": c["label"], "input": c["input"], "output": output,
                          "refs": c["refs"], "exact": o in nrefs, "unchanged": o == norm(c["input"]),
                          **({"refs_by_level": c["refs_by_level"]} if "refs_by_level" in c else {}), **timing})
-    prompt = "fewshot-uk" if meta["prompt"] == "uk" else "fewshot"
+    prompt = {"uk": "fewshot-uk", "multi": "multi", "multi-uk": "multi-uk"}.get(meta["prompt"], "fewshot")
     built_in = meta["backend"].startswith("apple")
     return {"model": label_of(meta), "prompt": prompt, "backend": meta["backend"], "machine": meta.get("machine"),
             "warm_load_s": meta.get("cold_s", 0), "warm_s": meta.get("warm_s"),
@@ -99,8 +99,21 @@ def main():
           f"macOS {machine.get('macos')} ({machine.get('build')}) · Apple model: {machine.get('apple_model')}\n")
 
     seq = {}  # (label, prompt) -> rows of the sequential run
+    ml_ids = {json.loads(l)["id"] for l in open(os.path.join(HERE, "ml_cases.jsonl"), encoding="utf-8")}
     for path, meta, rows, summary in runs:
         kinds = {r["kind"] for r in rows}
+        if rows and all(r["id"] in ml_ids for r in rows):
+            # German, Dutch, Italian and Spanish cases: ml_report.py's results folder, as bench_ml.py writes it.
+            prompt = {"us": "fewshot", "uk": "fewshot-uk"}.get(meta["prompt"], meta["prompt"])
+            os.makedirs(os.path.join(HERE, "results_ml"), exist_ok=True)
+            fn = os.path.join(HERE, "results_ml", f"{label_of(meta)}__{prompt}.jsonl")
+            with open(fn, "w", encoding="utf-8") as f:
+                f.write(json.dumps({"type": "meta", "label": f"{label_of(meta)}__{prompt}", "backend": meta["backend"],
+                                    "machine": meta.get("machine")}, ensure_ascii=False) + "\n")
+                for r in rows:
+                    f.write(json.dumps(r, ensure_ascii=False) + "\n")
+            print(f"wrote {fn} (score with ml_report.py)")
+            continue
         if meta["lanes"] == 1 and not meta["stream"] and "page" not in kinds and "err" in kinds:
             res = to_result(meta, rows)
             fn = os.path.join(outdir, f"{res['model']}__{res['prompt']}.json")

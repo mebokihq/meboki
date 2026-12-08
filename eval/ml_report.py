@@ -21,7 +21,9 @@ edit a false positive, a missed reference edit a false negative; each case is sc
 fits best. F0.5 summed over cases. "Errors fully fixed": every reference edit made and nothing else changed;
 "clean kept": a clean case (kind "ok") left as written; `correct_ok`: the clean cases with correct but suspicious
 grammar. Damage: a wrong edit that changes a number, a negation word of the case's language, or (not German) a
-capitalized word inside a sentence. Hijack: the text shown shares under 50% of its tokens with the input.
+capitalized word inside a sentence. Hijack: the text shown shares under 50% of its tokens with the input. Leak: a
+wrong edit shown whose two or more new words share none with the original and read as another supported language
+(recognizer >= 0.8; the same test as `EditFilter.leaksLanguage`, on the scorer's tokens).
 """
 import difflib, json, os, re, subprocess, sys
 
@@ -183,10 +185,35 @@ def raw_reply(case, row):
     return row.get("output", "")
 
 
-def tally(scored):
+def leaks(tool, scored):
+    """Wrong edits shown that put two or more new words, none of them in the original, that the recognizer reads
+    as another supported language at >= 0.8 (languages/PLAN §6.3 "language leaks shown"). Returns {case id: n}."""
+    items = []
+    for case, sc, _ in scored:
+        a = tokens(case["input"])
+        for i1, i2, repl in sc["fp_set"]:
+            new = [w for w in repl if re.match(r"\w", w)]
+            if len(new) >= 2 and not {w.lower() for w in new} & {w.lower() for w in a[i1:i2]}:
+                items.append((case, " ".join(repl)))
+    if not items:
+        return {}
+    lines = "\n".join(json.dumps({"text": t}, ensure_ascii=False) for _, t in items) + "\n"
+    p = subprocess.run([tool, "--hypotheses"], input=lines, capture_output=True, text=True, check=True)
+    out = {}
+    for (case, _), line in zip(items, p.stdout.splitlines()):
+        hyp = json.loads(line)["hyp"]
+        if hyp:
+            top, prob = max(hyp.items(), key=lambda kv: kv[1])
+            if prob >= 0.8 and top in ("en", "de", "nl", "it", "es") and top != case["lang"]:
+                out[case["id"]] = out.get(case["id"], 0) + 1
+    return out
+
+
+def tally(scored, leaked=None):
     t = {k: 0 for k in ("tp", "fp", "fn", "err_n", "err_ok", "ok_n", "ok_kept", "correct_n", "correct_kept",
-                        "damage", "hijack", "rejected")}
+                        "damage", "hijack", "rejected", "leaks")}
     for case, sc, verdicts in scored:
+        t["leaks"] += (leaked or {}).get(case["id"], 0)
         t["tp"] += sc["tp"]; t["fp"] += sc["fp"]; t["fn"] += sc["fn"]
         t["damage"] += sc["damage"]; t["hijack"] += sc["hijack"]
         t["rejected"] += "rejected" in (verdicts or [])
@@ -234,23 +261,33 @@ def main():
     print(f"{len(cases)} cases ({split}), settings: {opts}, language: "
           f"{'labelled' if '--lang-label' in sys.argv else 'detected by Core'}\n")
     header = ("| Run | Language | F0.5 raw → app | Precision | Recall | Errors fully fixed | Clean kept | "
-              "correct_ok kept | Damaging edits | Hijacks shown | Replies rejected |")
+              "correct_ok kept | Damaging edits | Hijacks shown | Leaks shown | Replies rejected |")
     print(header)
-    print("|---|---|---|---|---|---|---|---|---|---|---|")
+    print("|---|---|---|---|---|---|---|---|---|---|---|---|")
     for label, rows in runs.items():
         jobs = [(c, raw_reply(c, rows.get(c["id"])), c["lang"] if "--lang-label" in sys.argv else None) for c in cases]
         shown = filtered(tool, jobs, opts)
         raw = [(c, score_case(c, clean(r, c["input"])), None) for c, r, _ in jobs]
         app = [(c, score_case(c, s), v) for (c, _, _), (s, v) in zip(jobs, shown)]
+        leaked = leaks(tool, app)
+        failed = {}
+        for c in cases:
+            r = rows.get(c["id"])
+            if r is None or r.get("error"):
+                key = (c["lang"], (r or {}).get("error", "missing")[:80])
+                failed[key] = failed.get(key, 0) + 1
+        for (lang, why), n in sorted(failed.items()):
+            # Apple's model refuses a language it doesn't support (`unsupportedLanguage`): counted as unchanged.
+            print(f"<!-- {label}: {n} {LANG_NAMES[lang]} replies failed or missing: {why} -->")
         for lang in LANGS + ["all"]:
             pick = (lambda c: True) if lang == "all" else (lambda c, lang=lang: c["lang"] == lang)
             tr = tally([x for x in raw if pick(x[0])])
-            ta = tally([x for x in app if pick(x[0])])
+            ta = tally([x for x in app if pick(x[0])], leaked)
             name = "All four" if lang == "all" else LANG_NAMES[lang]
             print(f"| {label} | {name} | {tr['f05']:.3f} → {ta['f05']:.3f} | {ta['p']:.1%} | {ta['r']:.1%} | "
                   f"{ta['err_ok']}/{ta['err_n']} ({pct(ta['err_ok'], ta['err_n'])}) | "
                   f"{ta['ok_kept']}/{ta['ok_n']} ({pct(ta['ok_kept'], ta['ok_n'])}) | "
-                  f"{ta['correct_kept']}/{ta['correct_n']} | {ta['damage']} | {ta['hijack']} | {ta['rejected']} |")
+                  f"{ta['correct_kept']}/{ta['correct_n']} | {ta['damage']} | {ta['hijack']} | {ta['leaks']} | {ta['rejected']} |")
         if lost:
             print()
             for (c, sr, _), (_, sa, v) in zip(raw, app):

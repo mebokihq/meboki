@@ -123,46 +123,40 @@ public enum FixClassifier {
         return s
     }()
 
-    /// German pairs (languages/PLAN.md §4.2): words a writer mixes up that are a letter apart.
-    static let grammarPairsDE: Set<String> = {
-        let pairs: [(String, String)] = [
-            ("das", "dass"), ("seit", "seid"), ("wider", "wieder"), ("wird", "wirt"), ("den", "denn"), ("wen", "wenn"),
-            ("ihr", "ihm"), ("ihn", "ihm"), ("mal", "mahl"), ("dem", "den"), ("der", "den"), ("die", "der"),
-            ("das", "der"), ("das", "die"), ("ein", "eine"), ("ein", "einen"), ("wie", "als"), ("als", "wie"),
-            ("viel", "viele"), ("fiel", "viel"), ("wahr", "war"), ("seid", "seit"), ("end", "ent"), ("tot", "tod"),
-        ]
-        var s = Set<String>()
-        for (a, b) in pairs { s.insert(key(a, b)); s.insert(key(b, a)) }
-        return s
+    /// The pairs of German, Dutch, Italian and Spanish (`LanguageData.grammarPairs`), keyed as `grammarPairs`.
+    static let languagePairs: [TextLanguage: Set<String>] = {
+        var out: [TextLanguage: Set<String>] = [:]
+        for l in TextLanguage.supported {
+            guard let d = LanguageData.of(l) else { continue }
+            out[l] = Set(d.grammarPairs.flatMap { [key($0.0, $0.1), key($0.1, $0.0)] })
+        }
+        return out
     }()
 
     static func isGrammarPair(_ a: String, _ b: String, language: TextLanguage = .unsure) -> Bool {
-        grammarPairs.contains(key(a, b)) || (language == .german && grammarPairsDE.contains(key(a, b)))
+        grammarPairs.contains(key(a, b)) || (languagePairs[language]?.contains(key(a, b)) ?? false)
     }
 
     private static func key(_ a: String, _ b: String) -> String { alnum(a).lowercased() + "|" + alnum(b).lowercased() }
 
     /// One word is the other plus an inflectional suffix (shoe/shoes, go/goes, hear/hearing,
     /// try/tries): number, tense or form changed, which is grammar rather than spelling.
-    /// German endings (case, number, person: "einen" / "einem", "kleine" / "kleinen", "kommst" / "kommt").
-    static let endingsDE: Set<String> = ["", "e", "n", "m", "r", "s", "t", "en", "em", "er", "es", "st", "et", "te",
-                                         "ten", "est", "ern"]
-
     static func isInflection(_ a: String, _ b: String, language: TextLanguage = .unsure) -> Bool {
-        if language == .german, isGermanInflection(a, b) { return true }
+        if let endings = LanguageData.of(language)?.endings, isEndingChange(a, b, endings: endings) { return true }
         return isEnglishInflection(a, b)
     }
 
-    /// Same stem, both endings German endings: a case, number or person change, which is grammar. Not when one
+    /// Same stem (3 or more letters), both endings in `endings`: a case, number, gender, person or tense change
+    /// ("einen" / "einem", "word" / "wordt", "bello" / "bella", "tenía" / "tenían"), which is grammar. Not when one
     /// ending is the other with an "e" in front ("Fehlr" → "Fehler" is a typo, not an ending).
-    static func isGermanInflection(_ a: String, _ b: String) -> Bool {
+    static func isEndingChange(_ a: String, _ b: String, endings: Set<String>) -> Bool {
         let x = Array(normalize(a)), y = Array(normalize(b))
         guard x != y else { return false }
         var p = 0
         while p < min(x.count, y.count), x[p] == y[p] { p += 1 }
         guard p >= 3 else { return false }
         let ra = String(x[p...]), rb = String(y[p...])
-        guard endingsDE.contains(ra), endingsDE.contains(rb) else { return false }
+        guard endings.contains(ra), endings.contains(rb) else { return false }
         if !ra.isEmpty, rb == "e" + ra { return false }
         if !rb.isEmpty, ra == "e" + rb { return false }
         return true

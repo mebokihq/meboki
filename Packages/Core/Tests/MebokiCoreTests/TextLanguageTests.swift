@@ -58,10 +58,14 @@ import Testing
     }
 
     @Test func slangListIsEnglishOnly() {
-        // "ok" is English chat slang; on Spanish text "k" → "que" is not judged by the English list.
+        // Spanish text has its own chat list (stage 3): "k" → "qué" stays as written; the English list ("y" is
+        // English chat for "why") never judges Spanish: "y" → "e" before an i- sound is a real fix.
         let es = "Dime k quieres comer esta noche en casa de mis padres."
-        #expect(checked(es, "Dime qué quieres comer esta noche en casa de mis padres.", language: .spanish)
-            == "Dime qué quieres comer esta noche en casa de mis padres.")
+        #expect(checked(es, "Dime qué quieres comer esta noche en casa de mis padres.", language: .spanish) == es)
+        let y = "Necesitamos agua y hielo para la fiesta de mañana por la noche."
+        #expect(EditFilter.expandsSlang(Edit(range: NSRange(location: 16, length: 1), original: "y", replacement: "e"),
+                                        language: .spanish) == false)
+        _ = y
         #expect(checked("I think u should come", "I think you should come", language: .english) == "I think u should come")
     }
 

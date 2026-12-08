@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Builds the bench kit: a folder + zip that measures Apple's built-in model (and optionally Gemma) on a macOS 26
 # Mac with no Xcode and no Python (eval/README.md "Apple Intelligence on another Mac").
-#   build/meboki-bench-kit/       meboki-eval-run (release, signed), cases.jsonl, page.jsonl, run-apple.sh,
+#   build/meboki-bench-kit/       meboki-eval-run (release, signed), cases.jsonl, page.jsonl, ml_cases.jsonl, run-apple.sh,
 #                                 run-gemma.sh, README.txt
 #   build/meboki-bench-kit.zip    the same, to AirDrop or copy over
 # The runner is signed ad hoc unless MEBOKI_BENCH_IDENTITY names a codesigning identity (e.g. Developer ID).
@@ -20,6 +20,8 @@ rm -rf "$OUT" "$ZIP"
 mkdir -p "$OUT"
 cp "$BIN" "$OUT/meboki-eval-run"
 /usr/bin/python3 eval/export_cases.py "$OUT"
+# German, Dutch, Italian and Spanish cases, with their dev/test split (scored by eval/ml_report.py).
+cp eval/ml_cases.jsonl "$OUT/ml_cases.jsonl"
 cp Scripts/bench-kit/run-apple.sh Scripts/bench-kit/run-gemma.sh Scripts/bench-kit/README.txt "$OUT/"
 chmod +x "$OUT/meboki-eval-run" "$OUT/run-apple.sh" "$OUT/run-gemma.sh"
 
