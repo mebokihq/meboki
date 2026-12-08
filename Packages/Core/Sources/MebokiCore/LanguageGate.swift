@@ -60,7 +60,7 @@ public enum LanguageGate {
     static func hasEnglishMarkers(_ text: String) -> Bool { englishMarkerCount(text, upTo: 2) >= 2 }
 
     /// Distinct `englishMarkers` in `text`, counted up to `limit`.
-    static func englishMarkerCount(_ text: String, upTo limit: Int) -> Int {
+    public static func englishMarkerCount(_ text: String, upTo limit: Int) -> Int {
         var seen = Set<String>()
         let words = text.lowercased().replacingOccurrences(of: "\u{2019}", with: "'")
             .split { !($0.isLetter || $0 == "'") }
@@ -74,8 +74,13 @@ public enum LanguageGate {
     /// `text` with code, links, emails, @mentions, #tags, paths, identifiers and emoji replaced by spaces, so
     /// they don't sway the guess. Same UTF-16 length, so ranges stay valid. Words in any script are kept.
     public static func blanked(_ text: String, extra: [NSRange] = []) -> NSString {
+        blanked(text, ranges: ProtectedTokens.ranges(in: text, words: false, extra: extra))
+    }
+
+    /// `text` with `ranges` (from `ProtectedTokens.ranges(in:words: false, …)`) replaced by spaces.
+    public static func blanked(_ text: String, ranges: [NSRange]) -> NSString {
         let out = NSMutableString(string: text)
-        for r in ProtectedTokens.ranges(in: text, words: false, extra: extra) {
+        for r in ranges {
             out.replaceCharacters(in: r, with: String(repeating: " ", count: r.length))
         }
         return out
@@ -96,7 +101,7 @@ public enum LanguageGate {
 
     /// True when the recognizer's best guess for `text` is English, however short and unsure: a short sentence
     /// that leans English keeps its check even inside a foreign paragraph.
-    static func leansEnglish(_ text: String) -> Bool {
+    public static func leansEnglish(_ text: String) -> Bool {
         if hasEnglishMarkers(text) { return true }
         #if canImport(NaturalLanguage)
         return NLLanguageRecognizer.dominantLanguage(for: text) == .english
@@ -106,7 +111,7 @@ public enum LanguageGate {
     }
 
     /// True when `text` has enough letters to be judged (`minLetters`).
-    static func judgeable(_ text: String) -> Bool {
+    public static func judgeable(_ text: String) -> Bool {
         var letters = 0
         for c in text.unicodeScalars where CharacterSet.letters.contains(c) {
             letters += 1

@@ -1736,6 +1736,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
                 if result.foreignChunks > 0 {
                     Log.write("check: \(result.foreignChunks) paragraph(s) not in English, not sent")
                 }
+                if let langs = TextLanguage.logSummary(result.languages) { Log.write("check: sentences by language: \(langs)") }
                 if list.isEmpty, result.foreignChunks > 0, result.foreignChunks == result.totalChunks {
                     // Nothing in the text is English (`LanguageGate`): say so instead of "No mistakes found".
                     self.toast(.info, String(localized: "This text isn't in English."), detail: String(localized: "Meboki checks English only"),
@@ -2396,7 +2397,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
         if update.done {
             Log.write("live check: \(s.list.pendingCount) pending, \(result.requests) request(s)"
-                + (result.foreignChunks > 0 ? ", \(result.foreignChunks) paragraph(s) not in English" : ""))
+                + (result.foreignChunks > 0 ? ", \(result.foreignChunks) paragraph(s) not in English" : "")
+                + (TextLanguage.logSummary(result.languages).map { ", languages: \($0)" } ?? ""))
         }
         // The card stays on its fix while the check still has it.
         if let open, s.list.currentFix?.edit != open { closeCard("the live re-check changed its fix") }
@@ -3392,7 +3394,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
                                             in: update.text, scopeLocation: 0)
         if result.requests > 0 || !edits.isEmpty {
             Log.write("auto check: \(edits.count) fix(es), \(result.requests) request(s)"
-                + (result.foreignChunks > 0 ? ", \(result.foreignChunks) paragraph(s) not in English" : ""))
+                + (result.foreignChunks > 0 ? ", \(result.foreignChunks) paragraph(s) not in English" : "")
+                + (TextLanguage.logSummary(result.languages).map { ", languages: \($0)" } ?? ""))
         }
         guard !edits.isEmpty else { return }
         // Read the field again with the hotkey's checks (secure input, secure field, focus): it must still be

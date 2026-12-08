@@ -24,6 +24,8 @@ public struct ProofreadEngine: Sendable {
         /// Paragraphs not sent because they aren't in English (`LanguageGate`). A foreign sentence inside an
         /// English paragraph isn't counted.
         public var foreignChunks: Int = 0
+        /// Sentences sent to the model, by the language their filters used (`LanguageDetector`), for the log.
+        public var languages: [TextLanguage: Int] = [:]
     }
 
     /// Chunk = one paragraph (line), trimmed. Returns UTF-16 ranges relative to `text`.
@@ -59,7 +61,7 @@ public struct ProofreadEngine: Sendable {
         case .rejected(let reason): return .rejected(reason: reason)
         case .corrected(let fixed):
             let edits = Self.edits(chunk: chunk, corrected: fixed, options: options, protected: protected,
-                                   language: language)
+                                   languages: .uniform(language))
             return edits.isEmpty ? .unchanged : .edits(edits)
         }
     }
@@ -67,18 +69,19 @@ public struct ProofreadEngine: Sendable {
     /// The part of `process` after `PostFilter.judge`: casual mode, diff, and the settings' edit filters on a
     /// corrected text the judge already accepted. `CheckPipeline` runs it on a paragraph it put together from
     /// cached sentences, so both paths filter the same way. `foreign`: ranges relative to `chunk` that aren't
-    /// English (`LanguageGate`); edits that touch them are dropped whatever the settings. `language`: the
-    /// chunk's language, which picks the English-only filters (`EditFilter.apply`); nil detects it.
+    /// English (`LanguageGate`); edits that touch them are dropped whatever the settings. `languages`: the
+    /// languages of the chunk's parts, which pick the English-only filters per edit (`EditFilter.apply`); nil
+    /// detects one language for the whole chunk.
     public static func edits(chunk: String, corrected fixed: String, options: CheckOptions,
                              protected: [NSRange]? = nil, foreign: [NSRange] = [],
-                             language: TextLanguage? = nil) -> [Edit] {
+                             languages: LanguageMap? = nil) -> [Edit] {
         let styled = EditFilter.keepingStyle(original: chunk, corrected: fixed)
         let target = options.casual ? EditFilter.casualText(original: chunk, corrected: styled) : styled
         let raw = Diff.edits(from: chunk, to: target).filter { !ProtectedTokens.touches($0.range, foreign) }
         guard !raw.isEmpty else { return [] }
         let prot = options.protectTokens ? (protected ?? ProtectedTokens.ranges(in: chunk)) : []
-        let language = language ?? LanguageDetector.language(ofChunk: chunk, protected: protected ?? [])
-        let kept = EditFilter.apply(raw, in: chunk, options: options, protected: prot, language: language)
+        let languages = languages ?? .uniform(LanguageDetector.language(ofChunk: chunk, protected: protected ?? []))
+        let kept = EditFilter.apply(raw, in: chunk, options: options, protected: prot, languages: languages)
         return options.groupRewrites ? RewriteDetector.group(kept, in: chunk) : kept
     }
 
@@ -91,26 +94,46 @@ public struct ProofreadEngine: Sendable {
         let blocks = options.protectTokens && protectBlocks ? CodeDetector.blocks(in: text) : []
         let protected = options.protectTokens ? ProtectedTokens.ranges(in: text, extra: blocks) : []
         let system = Prompt.system(for: options.variant)
-        let blanked = options.englishOnly ? LanguageGate.blanked(text, extra: blocks) : ns
+        let blanked = LanguageGate.blanked(text, extra: blocks)
+        var known: [String: TextLanguage] = [:]
+        func detect(_ s: String) -> TextLanguage {
+            if let l = known[s] { return l }
+            let l = LanguageDetector.language(of: s)
+            known[s] = l
+            return l
+        }
+        var field: TextLanguage?
+        func fieldLanguage() -> TextLanguage {
+            if let f = field { return f }
+            let f = LanguageDetector.fieldLanguage(paragraphs: ranges, sentences: { CheckPipeline.sentences(in: ns, range: $0) },
+                                                   blanked: blanked, detect: detect)
+            field = f
+            return f
+        }
         var edits: [Edit] = []
         var rejected = 0, skipped = 0, foreign = 0
+        var languages: [TextLanguage: Int] = [:]
         for (i, p) in ranges.enumerated() {
             try Task.checkCancellation()
             progress?(i, ranges.count)
             if p.length > maxChunkLength { skipped += 1; continue }
             // A paragraph inside a code block: nothing the model may change.
             if ProtectedTokens.covers(protected, p) { continue }
-            // Text that isn't English never goes to the model. A paragraph with foreign sentences is sent as
-            // its English runs, one request each: what `CheckPipeline` sends with an empty cache.
-            var parts = [p]
+            // Text that isn't English never goes to the model when the gate is on. The rest is sent as runs of
+            // sentences in one language, one request each: what `CheckPipeline` sends with an empty cache.
+            let sentences = CheckPipeline.sentences(in: ns, range: p)
+            var other = Set<Int>()
             if options.englishOnly {
-                let sentences = CheckPipeline.sentences(in: ns, range: p)
-                let other = LanguageGate.foreignSentences(paragraph: p, sentences: sentences, blanked: blanked,
-                                                          isForeign: { LanguageGate.foreignLanguage($0) != nil })
+                other = LanguageGate.foreignSentences(paragraph: p, sentences: sentences, blanked: blanked,
+                                                      isForeign: { LanguageGate.foreignLanguage($0) != nil })
                 if other.count == sentences.count { foreign += 1; continue }
-                if !other.isEmpty { parts = LanguageGate.englishRuns(sentences, foreign: other) }
             }
-            for r in parts {
+            let langs = LanguageDetector.sentenceLanguages(paragraph: p, sentences: sentences, blanked: blanked,
+                                                           detect: detect, field: fieldLanguage)
+            for run in LanguageDetector.runs(langs, excluded: other) {
+                let r = NSUnionRange(sentences[run.lowerBound], sentences[run.upperBound])
+                let language = langs[run.lowerBound]
+                languages[language, default: 0] += run.count
                 let chunk = ns.substring(with: r)
                 let reply: LLMClient.Reply
                 do {
@@ -124,7 +147,7 @@ public struct ProofreadEngine: Sendable {
                 }
                 if reply.truncated { rejected += 1; continue }
                 switch Self.process(chunk: chunk, rawOutput: reply.text, options: options,
-                                    protected: ProtectedTokens.clip(protected, to: r)) {
+                                    protected: ProtectedTokens.clip(protected, to: r), language: language) {
                 case .unchanged: break
                 case .rejected: rejected += 1
                 case .edits(let found):
@@ -136,6 +159,7 @@ public struct ProofreadEngine: Sendable {
             }
         }
         progress?(ranges.count, ranges.count)
-        return Result(edits: edits, rejectedChunks: rejected, skippedChunks: skipped, foreignChunks: foreign)
+        return Result(edits: edits, rejectedChunks: rejected, skippedChunks: skipped, foreignChunks: foreign,
+                      languages: languages)
     }
 }

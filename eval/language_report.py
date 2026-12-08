@@ -17,8 +17,9 @@ Reported only: LANG_SHORT (too short to judge, still sent).
 Language detector (Core `LanguageDetector`, which picks the post-filters for German, Dutch, Italian and Spanish):
   detector english   every English input and docs paragraph above, whole and per sentence: never labelled another
                      language (scored: that would switch off the English filters)
-  detector <lang>    LANG_DE / LANG_NL / LANG_IT / LANG_ES (the ml_cases.jsonl inputs): labelled right / unsure /
-                     another supported language / other (reported; the stage 1 gate is ≥ 97% right, ≤ 1% wrong)
+  detector <lang>    LANG_DE / LANG_NL / LANG_IT / LANG_ES (the ml_cases.jsonl inputs) with enough letters to judge:
+                     ≥ 97% labelled right and ≤ 1% another supported language (scored); after the paragraph and
+                     field fallbacks, per sentence (reported); confusion matrices for both
   mixed, confusable, short   LANG_MIXED_ML per sentence, LANG_CONFUSABLE, LANG_SHORT_ML (reported)
 """
 import glob, html, json, os, re, subprocess, sys
@@ -49,8 +50,20 @@ def detect(texts):
     return [json.loads(l) for l in p.stdout.splitlines()]
 
 
+CODES = ["en", "de", "nl", "it", "es"]
+COLS = CODES + ["other", "unsure"]
+
+
+def matrix(title, rows):
+    """rows: {true language: Counter of labels}."""
+    print(f"  {title}")
+    print("  " + "true \\ label".ljust(12) + "".join(c.rjust(8) for c in COLS))
+    for lang, c in rows.items():
+        print("  " + lang.ljust(12) + "".join(str(sum(v for k, v in c.items() if (k if k in COLS[:-2] + ['unsure'] else 'other') == col)).rjust(8) for col in COLS))
+
+
 def detector_report(english, verbose):
-    """Prints the detector section; returns its scored failures (English labelled another language)."""
+    """Prints the detector section; returns its scored failures (languages/PLAN §6.3 detection row)."""
     from collections import Counter
     supported = {"de": d.LANG_DE, "nl": d.LANG_NL, "it": d.LANG_IT, "es": d.LANG_ES}
     mixed = [t for t, _ in d.LANG_MIXED_ML]
@@ -63,24 +76,40 @@ def detector_report(english, verbose):
         i += len(g)
     eng, *rest = parts
     per_lang, mx, cf, sh = rest[:4], rest[4], rest[5], rest[6]
+    failures = 0
 
-    print("\nlanguage detector (LanguageDetector)")
+    print("\nlanguage detector (LanguageDetector; scored: languages/PLAN §6.3)")
     bad = [(t, r) for t, r in zip(english, eng)
            if r["lang"] not in ("en", "unsure") or any(l not in ("en", "unsure") for _, l in r["sentences"])]
-    print(f"detector english   {len(english) - len(bad)}/{len(english)} never labelled another language")
+    print(f"detector english   {len(english) - len(bad)}/{len(english)} never labelled another language "
+          f"(whole text and each sentence after fallbacks)")
     for t, r in bad:
         labels = sorted({r['lang']} | {l for _, l in r['sentences']})
         print(f"  LABELLED {labels}  {t[:80]!r}")
+    failures += len(bad)
+    raw_rows, final_rows = {"en": Counter(r["lang"] for r in eng if r["judgeable"])}, {}
+    final_rows["en"] = Counter(l for r in eng for _, l in r["sentences"])
     for (lang, texts), rs in zip(supported.items(), per_lang):
-        c = Counter("right" if r["lang"] == lang else "unsure" if r["lang"] == "unsure"
-                    else "wrong" if r["lang"] in ("en", "de", "nl", "it", "es") else "other" for r in rs)
-        n = len(rs)
-        print(f"detector {lang}        {c['right']}/{n} right ({100 * c['right'] / n:.0f}%), {c['unsure']} unsure, "
-              f"{c['wrong']} another supported language, {c['other']} other")
+        judged = [(t, r) for t, r in zip(texts, rs) if r["judgeable"]]
+        c = Counter(r["lang"] for _, r in judged)
+        raw_rows[lang] = c
+        final_rows[lang] = Counter(l for r in rs for _, l in r["sentences"])
+        n = len(judged)
+        right = c[lang]
+        wrong = sum(v for k, v in c.items() if k in CODES and k != lang)
+        ok = right >= 0.97 * n and wrong <= 0.01 * n
+        failures += not ok
+        fin = final_rows[lang]
+        print(f"detector {lang}        {'ok  ' if ok else 'FAIL'} {right}/{n} judgeable inputs right ({100 * right / n:.0f}%), "
+              f"{wrong} another supported language, {n - right - wrong} unsure or other; after fallbacks "
+              f"{fin[lang]}/{sum(fin.values())} sentences {lang}")
         if verbose:
             for t, r in zip(texts, rs):
-                if r["lang"] != lang:
-                    print(f"  {r['lang']:7} {t[:80]!r}")
+                labels = {l for _, l in r["sentences"]}
+                if labels != {lang}:
+                    print(f"  {r['lang']:7} → {sorted(labels)} {t[:70]!r}")
+    matrix("whole inputs with enough letters to judge (raw label):", raw_rows)
+    matrix("every sentence after the paragraph and field fallbacks (what the filters use):", final_rows)
     ok_mx = 0
     for (t, want), r in zip(d.LANG_MIXED_ML, mx):
         got = [tuple(x) for x in r["sentences"]]
@@ -88,13 +117,13 @@ def detector_report(english, verbose):
             ok_mx += 1
         else:
             print(f"  MIXED    {t[:60]!r}: {got}")
-    print(f"detector mixed     {ok_mx}/{len(mx)} sentences labelled as expected")
+    print(f"detector mixed     {ok_mx}/{len(mx)} sentences labelled as expected (reported)")
     for (t, want), r in zip(d.LANG_CONFUSABLE, cf):
         print(f"detector confusable {r['lang']:7} (expected {want}) {t[:60]!r}")
     wrong_short = [(t, r["lang"]) for t, r in zip(d.LANG_SHORT_ML, sh) if r["lang"] != "unsure"]
     print(f"detector short     {len(sh) - len(wrong_short)}/{len(sh)} unsure"
           + (f"; labelled: {wrong_short}" if wrong_short else ""))
-    return len(bad)
+    return failures
 
 
 def bench_page_paragraphs():

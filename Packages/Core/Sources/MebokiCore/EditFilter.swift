@@ -9,18 +9,18 @@ import Foundation
 ///   spacing) → protected tokens → US/UK respelling (`SpellingVariant`) → chat slang → British collective
 ///   nouns (UK) → casual lowercase starts → Oxford comma → check level.
 ///
-/// The respelling, slang, collective-noun and Oxford comma rules are English: they run only when `language` is
-/// English or unsure (`TextLanguage.usesEnglishFilters`). On Spanish "nomber" → "nombre" the -er/-re respelling
-/// rule would drop a real fix.
+/// The respelling, slang, collective-noun and Oxford comma rules are English: they run only on edits whose text is
+/// English or unsure (`TextLanguage.usesEnglishFilters`, per edit from `languages`). On Spanish "nomber" → "nombre"
+/// the -er/-re respelling rule would drop a real fix.
 public enum EditFilter {
     /// The edits of one chunk with the settings applied. `protected`: protected ranges relative to `chunk`.
-    /// `language`: the chunk's language (`LanguageDetector`); picks which rules run.
+    /// `languages`: the languages of the chunk's parts (`LanguageDetector`); picks which rules run on each edit.
     public static func apply(_ edits: [Edit], in chunk: String, options: CheckOptions, protected: [NSRange],
-                             language: TextLanguage = .unsure) -> [Edit] {
+                             languages: LanguageMap = .uniform(.unsure)) -> [Edit] {
         let numbers = numberRanges(in: chunk)
-        let english = language.usesEnglishFilters
         return edits.flatMap { dropNoise($0, in: chunk, numbers: numbers) }.flatMap { e -> [Edit] in
             if options.protectTokens, ProtectedTokens.touches(e.range, protected) { return [] }
+            let english = languages.language(for: e.range).usesEnglishFilters
             var e = e
             if english {
                 guard let restored = SpellingVariant.restore(e) else { return [] }

@@ -112,8 +112,12 @@ import Testing
         let fake = FakeCorrector(fixes)
         let pipe = CheckPipeline(client: fake)
         let r = try await pipe.check(text)
-        #expect(fake.calls.count == 3)
+        // Everything is sent, one request per run of sentences in one language (languages/PLAN §2.2): the first
+        // paragraph switches English → German → English.
+        #expect(fake.calls == ["We was late again.", german, "See you tomorow.",
+                               "Ich habe morgen keine Zeit, können wir das verschieben? Ich melde mich später.", "I dont know."])
         #expect(r.foreignChunks == 0)
+        #expect(r.languages == [.english: 3, .german: 3])
         #expect(Diff.apply(r.edits, to: text).contains("keine time"))
     }
 

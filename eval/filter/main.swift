@@ -23,8 +23,10 @@ let encoder = JSONEncoder()
 encoder.outputFormatting = [.withoutEscapingSlashes]
 
 // `--language`: stdin one JSON object per line {"text"}; stdout {"foreign": [sentences the check leaves out]}
-// (`LanguageGate.foreignRanges`, what the app never sends to the model), "lang": the whole text's language and
-// "sentences": [[sentence, language]] (`LanguageDetector` per sentence of each paragraph). For
+// (`LanguageGate.foreignRanges`, what the app never sends to the model), "lang": the whole text's language,
+// "judgeable": enough letters to judge, and
+// "sentences": [[sentence, language]] (the language each sentence's filters use: `LanguageDetector.sentenceLanguages`
+// with the paragraph and field fallbacks, as the check pipeline). For
 // eval/language_report.py.
 if CommandLine.arguments.contains("--language") {
     while let line = readLine(strippingNewline: true) {
@@ -37,11 +39,35 @@ if CommandLine.arguments.contains("--language") {
         }
         let ns = text as NSString
         let foreign = LanguageGate.foreignRanges(in: text).map { ns.substring(with: $0) }
-        let sentences = ProofreadEngine.chunks(of: text).flatMap { CheckPipeline.sentences(in: ns, range: $0) }.map {
-            [ns.substring(with: $0), LanguageDetector.language(ofChunk: ns.substring(with: $0)).code]
+        let blanked = LanguageGate.blanked(text)
+        let paragraphs = ProofreadEngine.chunks(of: text)
+        let field = LanguageDetector.fieldLanguage(paragraphs: paragraphs, sentences: { CheckPipeline.sentences(in: ns, range: $0) },
+                                                   blanked: blanked, detect: LanguageDetector.language(of:))
+        let sentences = paragraphs.flatMap { p -> [[String]] in
+            let rs = CheckPipeline.sentences(in: ns, range: p)
+            let langs = LanguageDetector.sentenceLanguages(paragraph: p, sentences: rs, blanked: blanked,
+                                                           detect: LanguageDetector.language(of:), field: { field })
+            return zip(rs, langs).map { [ns.substring(with: $0), $1.code] }
         }
         let out: [String: Any] = ["foreign": foreign, "lang": LanguageDetector.language(ofChunk: text).code,
-                                  "sentences": sentences]
+                                  "judgeable": LanguageGate.judgeable(blanked as String), "sentences": sentences]
+        FileHandle.standardOutput.write(try JSONSerialization.data(withJSONObject: out) + Data("\n".utf8))
+    }
+    exit(0)
+}
+// `--hypotheses`: stdin {"text", "hints"?: bool}; stdout {"letters", "markers", "hyp": {code: probability}} (the top 10
+// `NLLanguageRecognizer` guesses on the blanked text, with equal hints for en, de, nl, it, es when "hints"), for tuning
+// `LanguageDetector`'s thresholds in eval/language_tune.py.
+if CommandLine.arguments.contains("--hypotheses") {
+    while let line = readLine(strippingNewline: true) {
+        guard !line.isEmpty,
+              let obj = try? JSONSerialization.jsonObject(with: Data(line.utf8)) as? [String: Any],
+              let text = obj["text"] as? String
+        else { FileHandle.standardError.write(Data("bad line\n".utf8)); exit(1) }
+        let blanked = LanguageGate.blanked(text) as String
+        let out: [String: Any] = ["letters": blanked.unicodeScalars.filter { CharacterSet.letters.contains($0) }.count,
+                                  "markers": LanguageGate.englishMarkerCount(blanked, upTo: 2),
+                                  "hyp": LanguageDetector.hypotheses(blanked, hints: obj["hints"] as? Bool ?? false)]
         FileHandle.standardOutput.write(try JSONSerialization.data(withJSONObject: out) + Data("\n".utf8))
     }
     exit(0)

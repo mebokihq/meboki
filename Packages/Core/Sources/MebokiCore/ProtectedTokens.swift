@@ -35,10 +35,23 @@ public enum ProtectedTokens {
     /// script (the last pattern): `LanguageGate` blanks out code and links before it guesses the language,
     /// but must still see the words themselves.
     public static func ranges(in text: String, words: Bool = true, extra: [NSRange] = []) -> [NSRange] {
+        let found = matches(in: text, patterns: words ? patterns[...] : patterns.dropLast())
+        return merged(extra + found)
+    }
+
+    /// Both sets in one scan: `all` as `ranges(in:extra:)`, `withoutWords` as `ranges(in:words: false, extra:)`.
+    /// The check pipeline needs both on every pass (protection, and blanking before the language is guessed).
+    public static func rangesWithAndWithoutWords(in text: String, extra: [NSRange] = []) -> (all: [NSRange], withoutWords: [NSRange]) {
+        let other = matches(in: text, patterns: patterns.dropLast())
+        let words = matches(in: text, patterns: patterns.suffix(1))
+        return (merged(extra + other + words), merged(extra + other))
+    }
+
+    private static func matches(in text: String, patterns: ArraySlice<(re: NSRegularExpression, trim: Bool)>) -> [NSRange] {
         let ns = text as NSString
         let all = NSRange(location: 0, length: ns.length)
-        var found: [NSRange] = extra
-        for (re, trim) in words ? patterns[...] : patterns.dropLast() {
+        var found: [NSRange] = []
+        for (re, trim) in patterns {
             for m in re.matches(in: text, range: all) {
                 var r = m.range
                 while trim, r.length > 1,
@@ -49,9 +62,12 @@ public enum ProtectedTokens {
                 if r.length > 0 { found.append(r) }
             }
         }
-        found.sort { $0.location < $1.location }
+        return found
+    }
+
+    private static func merged(_ ranges: [NSRange]) -> [NSRange] {
         var merged: [NSRange] = []
-        for r in found {
+        for r in ranges.sorted(by: { $0.location < $1.location }) {
             if let last = merged.last, r.location <= NSMaxRange(last) {
                 merged[merged.count - 1] = NSUnionRange(last, r)
             } else {

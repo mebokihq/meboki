@@ -327,7 +327,9 @@ actor UpdateLog {
             Task { await log.add(u) }
         }
         await s.textChanged("We was here.")
-        try await Task.sleep(for: .milliseconds(100))  // the request is in flight
+        // Wait until the request is in flight (a fixed sleep raced with the rest of the suite under load).
+        for _ in 0..<200 where fake.calls.isEmpty { try await Task.sleep(for: .milliseconds(5)) }
+        try await Task.sleep(for: .milliseconds(20))
         await s.textChanged("We was there.")
         let done = await log.waitForDone()
         try await Task.sleep(for: .milliseconds(100))

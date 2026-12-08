@@ -118,4 +118,104 @@ import Testing
         #expect(e.count == 1)
         #expect(Diff.apply(e, to: "Ho visto un'amico ieri") == "Ho visto un amico ieri")
     }
+
+    // MARK: Sentences, paragraphs and the field (stage 1)
+
+    /// Labels for every sentence of `text`, as the pipeline gives them (paragraph and field fallbacks).
+    private func labels(_ text: String) -> [[TextLanguage]] {
+        let ns = text as NSString
+        let blanked = LanguageGate.blanked(text)
+        let paragraphs = ProofreadEngine.chunks(of: text)
+        let field = LanguageDetector.fieldLanguage(paragraphs: paragraphs, sentences: { CheckPipeline.sentences(in: ns, range: $0) },
+                                                   blanked: blanked, detect: LanguageDetector.language(of:))
+        return paragraphs.map { p in
+            LanguageDetector.sentenceLanguages(paragraph: p, sentences: CheckPipeline.sentences(in: ns, range: p), blanked: blanked,
+                                               detect: LanguageDetector.language(of:), field: { field })
+        }
+    }
+
+    @Test func mixedParagraphIsLabelledPerSentence() {
+        #expect(labels("Thanks for the update on the release. Ich schicke dir die Liste morgen früh, sobald ich im Büro bin.")
+            == [[.english, .german]])
+    }
+
+    @Test func shortSentencesTogetherThenParagraph() {
+        // Each alone too short; together German.
+        #expect(labels("Danke! Bis morgen. Ich komme um acht Uhr. Alles gut bei dir?") == [[.german, .german, .german, .german]])
+        // A short one next to a long Spanish sentence takes the paragraph's language.
+        #expect(labels("¿Puedes enviarme el informe completo antes del viernes por la tarde? Gracias.") == [[.spanish, .spanish]])
+    }
+
+    @Test func shortParagraphTakesTheFieldLanguage() {
+        let text = "Ik ben morgen niet op kantoor, maar ik kan wel bellen in de middag.\n\nTot straks!"
+        #expect(labels(text) == [[.dutch], [.dutch]])
+        // Nothing judgeable anywhere: unsure, which keeps the English filters.
+        #expect(labels("ok danke\n\nbis gleich") == [[.unsure], [.unsure]])
+    }
+
+    @Test func shortEnglishStaysEnglishInAForeignField() {
+        let text = "Ich habe morgen keine Zeit, können wir das verschieben? Ich melde mich später.\n\nI dont know."
+        #expect(labels(text).last == [.english])
+    }
+
+    @Test func fieldLanguageIsTheMostLetters() {
+        let text = "Ich habe morgen leider keine Zeit für das Meeting mit dem ganzen Team.\n\nThanks, see you there."
+        let ns = text as NSString
+        let f = LanguageDetector.fieldLanguage(paragraphs: ProofreadEngine.chunks(of: text),
+                                               sentences: { CheckPipeline.sentences(in: ns, range: $0) },
+                                               blanked: LanguageGate.blanked(text), detect: LanguageDetector.language(of:))
+        #expect(f == .german)
+    }
+
+    @Test func runsSplitAtLanguageChanges() {
+        #expect(LanguageDetector.runs([.english, .english, .german, .english]) == [0...1, 2...2, 3...3])
+        #expect(LanguageDetector.runs([.english, .german, .german], excluded: [1]) == [0...0, 2...2])
+        #expect(LanguageDetector.runs([]).isEmpty)
+    }
+
+    @Test func languageMapPerEdit() {
+        let map = LanguageMap(runs: [.init(range: NSRange(location: 0, length: 10), language: .english),
+                                     .init(range: NSRange(location: 11, length: 10), language: .spanish)])
+        #expect(map.language(for: NSRange(location: 2, length: 3)) == .english)
+        #expect(map.language(for: NSRange(location: 12, length: 3)) == .spanish)
+        #expect(map.language(for: NSRange(location: 8, length: 5)) == .unsure)    // spans both
+        #expect(map.language(for: NSRange(location: 30, length: 0)) == .unsure)   // touches none: fallback
+        #expect(LanguageMap.uniform(.german).language(for: NSRange(location: 3, length: 1)) == .german)
+    }
+
+    /// In one paragraph, the Spanish sentence keeps its real fix (no English respelling rule) while the English
+    /// sentence still loses a US → UK respelling; and the request is split where the language changes.
+    @Test func pipelineFiltersEachSentenceInItsLanguage() async throws {
+        let english = "We should analyze the colour of the new logo before Friday."
+        let spanish = "Mi nomber es Lucía y vivo en Sevilla con mi familia."
+        let fake = FakeCorrector([("colour", "color"), ("nomber", "nombre")])
+        let text = english + " " + spanish
+        let r = try await CheckPipeline(client: fake).check(text)
+        #expect(fake.calls == [english, spanish])
+        #expect(Diff.apply(r.edits, to: text) == english + " Mi nombre es Lucía y vivo en Sevilla con mi familia.")
+        #expect(r.languages == [.english: 1, .spanish: 1])
+        let e = try await ProofreadEngine(client: FakeCorrector([("colour", "color"), ("nomber", "nombre")])).check(text)
+        #expect(e.edits == r.edits)
+    }
+
+    /// A wrong sentence split only makes smaller units; no text is ever left out.
+    @Test(arguments: [
+        "Wir sehen uns am 3. Oktober in Berlin, z. B. heute oder morgen.",
+        "Die Wohnung Nr. 5 ist frei. Ruf mich an!",
+        "¿Vienes mañana? ¡Qué bien! Te espero a las 8.",
+        "Abbiamo comprato pane, latte, uova ecc. per la festa di domani.",
+        "Hij woont op nr. 12, bijv. naast de bakker.",
+    ])
+    func sentenceSplitKeepsAllText(_ text: String) {
+        let ns = text as NSString
+        let all = NSRange(location: 0, length: ns.length)
+        let s = CheckPipeline.sentences(in: ns, range: all)
+        let kept = s.map { ns.substring(with: $0) }.joined().filter { !$0.isWhitespace }
+        #expect(kept == text.filter { !$0.isWhitespace })
+    }
+
+    @Test func logSummary() {
+        #expect(TextLanguage.logSummary([.english: 4, .unsure: 1]) == nil)
+        #expect(TextLanguage.logSummary([.english: 4, .german: 2]) == "en 4, de 2")
+    }
 }

@@ -15,6 +15,8 @@ import Foundation
 ///   and `Scope.maxLength` limit what one pass looks at.
 /// - Text that isn't English (`LanguageGate`) is never sent: a foreign paragraph is skipped, and a foreign
 ///   sentence inside an English paragraph splits the request around it, as in `ProofreadEngine`.
+/// - Each sentence has a language (`LanguageDetector.sentenceLanguages`, cached per blanked text): it picks the
+///   sentence's post-filters, and a request never spans two languages.
 ///
 /// One pipeline per model: `setClient(_:)` clears the cache. The cache holds the user's text in memory
 /// only; it is never written anywhere.
@@ -47,8 +49,11 @@ public actor CheckPipeline {
     /// Blanked sentence or paragraph text → not English (`LanguageGate`). The recognizer costs about 0.5 ms a
     /// call, too much for every sentence of a long field on every typing pause.
     private var languageCache: [String: Bool] = [:]
-    /// Unit or paragraph text → its language (`LanguageDetector`), which picks the English-only post-filters.
+    /// Blanked sentence or paragraph text → its language (`LanguageDetector`), which picks the post-filters and
+    /// splits a request where the language changes. Same cost as the gate's recognizer call.
     private var detectedCache: [String: TextLanguage] = [:]
+    /// Short blanked text → leans English (`LanguageGate.leansEnglish`, one recognizer call).
+    private var leansCache: [String: Bool] = [:]
 
     public init(client: any Corrector, options: CheckOptions = CheckOptions()) {
         self.client = client
@@ -74,6 +79,7 @@ public actor CheckPipeline {
         cache.removeAll()
         languageCache.removeAll()
         detectedCache.removeAll()
+        leansCache.removeAll()
     }
 
     /// Tests: puts a correction for `text` (one sentence or a unit) straight into the cache.
@@ -89,13 +95,20 @@ public actor CheckPipeline {
         return foreign
     }
 
-    /// The language of `text`, the part of the checked text at `range` (`LanguageDetector`, with the code blocks
-    /// in `blocks` blanked out).
-    private func language(of text: String, range: NSRange, blocks: [NSRange]) -> TextLanguage {
-        if let known = detectedCache[text] { return known }
-        let found = LanguageDetector.language(ofChunk: text, protected: ProtectedTokens.clip(blocks, to: range))
+    /// The language of one blanked text (`LanguageDetector.language(of:)`), cached.
+    private func detect(_ blanked: String) -> TextLanguage {
+        if let known = detectedCache[blanked] { return known }
+        let found = LanguageDetector.language(of: blanked)
         if detectedCache.count >= cacheCapacity { detectedCache.removeAll() }
-        detectedCache[text] = found
+        detectedCache[blanked] = found
+        return found
+    }
+
+    private func leansEnglish(_ blanked: String) -> Bool {
+        if let known = leansCache[blanked] { return known }
+        let found = LanguageGate.leansEnglish(blanked)
+        if leansCache.count >= cacheCapacity { leansCache.removeAll() }
+        leansCache[blanked] = found
         return found
     }
 
@@ -139,6 +152,9 @@ public actor CheckPipeline {
         /// Paragraphs not sent because they aren't in English (`LanguageGate`). A foreign sentence inside an
         /// English paragraph isn't counted.
         public var foreignChunks: Int = 0
+        /// Sentences of the checked paragraphs (cached or sent) by the language their filters used
+        /// (`LanguageDetector`), for the log.
+        public var languages: [TextLanguage: Int] = [:]
         /// Paragraphs not sent because protected text (code, links) covers all of them.
         public var protectedChunks: Int = 0
         /// Paragraphs left out by `Scope.visible` or `Scope.maxLength`.
@@ -165,17 +181,30 @@ public actor CheckPipeline {
         let paragraphs = ProofreadEngine.chunks(of: text)
         // Code blocks come from the whole text, graded once (this runs off the main thread: no scan cap).
         let blocks = options.protectTokens && scope.protectBlocks ? CodeDetector.blocks(in: text) : []
-        let protected = options.protectTokens ? ProtectedTokens.ranges(in: text, extra: blocks) : []
-        let blanked = options.englishOnly ? LanguageGate.blanked(text, extra: blocks) : ns
+        // One scan for both: the protected ranges, and the same without non-Latin words for blanking.
+        let tokens = ProtectedTokens.rangesWithAndWithoutWords(in: text, extra: blocks)
+        let protected = options.protectTokens ? tokens.all : []
+        let blanked = LanguageGate.blanked(text, ranges: tokens.withoutWords)
+        // The field's main language, for paragraphs too short to tell (`LanguageDetector.fieldLanguage`); found once
+        // per pass, only when a paragraph needs it.
+        var field: TextLanguage?
+        func fieldLanguage() -> TextLanguage {
+            if let f = field { return f }
+            let f = LanguageDetector.fieldLanguage(paragraphs: paragraphs, sentences: { Self.sentences(in: ns, range: $0) },
+                                                   blanked: blanked, detect: { detect($0) })
+            field = f
+            return f
+        }
         let selected = Self.order(paragraphs, scope: scope)
 
         var found: [Int: [Edit]] = [:]  // paragraph index → edits (absolute)
         var rejected = 0, skipped = 0, foreignChunks = 0, protectedChunks = 0, requests = 0
         var covered: [NSRange] = []
+        var languageCounts: [TextLanguage: Int] = [:]
         func result(complete: Bool) -> Result {
             let edits = found.keys.sorted().flatMap { found[$0]! }
             return Result(edits: edits, rejectedChunks: rejected, skippedChunks: skipped, foreignChunks: foreignChunks,
-                          protectedChunks: protectedChunks,
+                          languages: languageCounts, protectedChunks: protectedChunks,
                           deferredChunks: paragraphs.count - selected.count, requests: requests, complete: complete,
                           covered: covered.sorted { $0.location < $1.location }, totalChunks: selected.count)
         }
@@ -184,6 +213,8 @@ public actor CheckPipeline {
         struct Plan {
             var sentences: [NSRange]
             var foreign: Set<Int>
+            /// Each sentence's language: picks its filters, and a request never spans two languages.
+            var languages: [TextLanguage]
         }
         func plan(_ p: Int) -> Plan? {
             let pr = paragraphs[p]
@@ -195,7 +226,10 @@ public actor CheckPipeline {
                                                         isForeign: { isForeign($0) })
                 if foreign.count == sentences.count { return nil }
             }
-            return Plan(sentences: sentences, foreign: foreign)
+            let languages = LanguageDetector.sentenceLanguages(paragraph: pr, sentences: sentences, blanked: blanked,
+                                                               detect: { detect($0) }, field: fieldLanguage,
+                                                               leansEnglish: { leansEnglish($0) })
+            return Plan(sentences: sentences, foreign: foreign, languages: languages)
         }
         func units(_ plan: Plan) -> [Unit] {
             resolve(plan.sentences, ns: ns, variant: options.variant).map { u in
@@ -227,7 +261,7 @@ public actor CheckPipeline {
             while !full, k < selected.count, aheadCount < lanes - 1 {
                 let p = selected[k]
                 guard ahead[p] == nil, let pl = plan(p) else { k += 1; continue }
-                let runs = Self.missingRuns(units(pl), sentences: pl.sentences, cursor: scope.cursor)
+                let runs = Self.missingRuns(units(pl), sentences: pl.sentences, cursor: scope.cursor, languages: pl.languages)
                 var list: [Ahead] = []
                 for run in runs {
                     let r = NSUnionRange(pl.sentences[run.lowerBound], pl.sentences[run.upperBound])
@@ -267,6 +301,7 @@ public actor CheckPipeline {
             if ProtectedTokens.covers(protected, pr) { protectedChunks += 1; covered.append(pr); continue }
             // Sentences that aren't English: never sent, never cached, and no edits inside them.
             guard let pl = plan(p) else { foreignChunks += 1; covered.append(pr); continue }
+            for (i, l) in pl.languages.enumerated() where !pl.foreign.contains(i) { languageCounts[l, default: 0] += 1 }
             let sentences = pl.sentences, foreign = pl.foreign
             func resolveUnits() -> [Unit] { units(pl) }
             var failed = Set<Int>()  // sentence indices whose request failed in this pass (not cached)
@@ -282,12 +317,13 @@ public actor CheckPipeline {
                 asked = true
                 guard let r = try await reply(a.span, a.task) else { failed.formUnion(a.run); continue }
                 store(PostFilter.judge(input: a.span, rawOutput: r.text,
-                                       language: language(of: a.span, range: a.spanRange, blocks: blocks)),
+                                       language: pl.languages[a.run.lowerBound]),
                       span: a.spanRange, run: a.run,
                       sentences: sentences, ns: ns, variant: options.variant)
             }
             var units = resolveUnits()
-            for run in Self.missingRuns(units, sentences: sentences, cursor: scope.cursor) where failed.isDisjoint(with: run) {
+            for run in Self.missingRuns(units, sentences: sentences, cursor: scope.cursor, languages: pl.languages)
+            where failed.isDisjoint(with: run) {
                 if control?.isStopped == true { throw CancellationError() }
                 try Task.checkCancellation()
                 let spanRange = NSUnionRange(sentences[run.lowerBound], sentences[run.upperBound])
@@ -297,7 +333,7 @@ public actor CheckPipeline {
                 asked = true
                 guard let r = try await reply(span, task) else { failed.formUnion(run); continue }
                 store(PostFilter.judge(input: span, rawOutput: r.text,
-                                       language: language(of: span, range: spanRange, blocks: blocks)),
+                                       language: pl.languages[run.lowerBound]),
                       span: spanRange, run: run,
                       sentences: sentences, ns: ns, variant: options.variant)
             }
@@ -339,7 +375,11 @@ public actor CheckPipeline {
                 let typed = scope.typing ? scope.cursor.flatMap { Self.wordBeingTyped(in: ns, caret: $0) } : nil
                 found[p] = ProofreadEngine.edits(chunk: chunk, corrected: corrected, options: options,
                                                  protected: ProtectedTokens.clip(protected, to: pr), foreign: foreignRanges,
-                                                 language: language(of: chunk, range: pr, blocks: blocks))
+                                                 languages: LanguageMap(runs: sentences.indices.map {
+                                                     LanguageMap.Run(range: NSRange(location: sentences[$0].location - pr.location,
+                                                                                    length: sentences[$0].length),
+                                                                     language: pl.languages[$0])
+                                                 }))
                     .map { var e = $0; e.range.location += pr.location; return e }
                     .filter { e in typed.map { !Self.touchesWord(e.range, $0) } ?? true }
             }
@@ -481,12 +521,15 @@ public actor CheckPipeline {
         return kept + ending + tail
     }
 
-    /// Runs of uncached sentences next to each other: one request each. The run at (or nearest) the
+    /// Runs of uncached sentences next to each other, never across a change of `languages`: one request each.
+    /// The run at (or nearest) the
     /// cursor goes first.
-    static func missingRuns(_ units: [Unit], sentences: [NSRange], cursor: Int?) -> [ClosedRange<Int>] {
+    static func missingRuns(_ units: [Unit], sentences: [NSRange], cursor: Int?,
+                            languages: [TextLanguage]? = nil) -> [ClosedRange<Int>] {
         var runs: [ClosedRange<Int>] = []
         for u in units where u.entry == nil {
-            if let last = runs.last, last.upperBound + 1 == u.sentences.lowerBound {
+            if let last = runs.last, last.upperBound + 1 == u.sentences.lowerBound,
+               languages.map({ $0[last.upperBound] == $0[u.sentences.lowerBound] }) ?? true {
                 runs[runs.count - 1] = last.lowerBound...u.sentences.upperBound
             } else {
                 runs.append(u.sentences)
