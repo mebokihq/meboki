@@ -11,7 +11,10 @@ struct AboutPane: View {
     @ObservedObject private var updates = UpdateController.shared
     @State private var showLicenses = false
 
-    private var version: String { UpdateController.currentVersion }
+    /// A local build (`make-app.sh` without `MEBOKI_VERSION`) carries its git commit and shows that instead.
+    private var version: String {
+        Bundle.main.object(forInfoDictionaryKey: "MebokiCommit") as? String ?? UpdateController.currentVersion
+    }
 
     /// The public source repository (GPL-3.0).
     static let repository = URL(string: "https://github.com/mebokihq/meboki")!

@@ -14,6 +14,8 @@
 #   MEBOKI_UPDATE_KEY   the public EdDSA key the updates are signed with (base64)
 # Without them the app has no update check and no update rows. Optional, for a release or a test:
 #   MEBOKI_VERSION, MEBOKI_BUILD   CFBundleShortVersionString and CFBundleVersion (default: App/Info.plist)
+#                       Without MEBOKI_VERSION (a local build) the bundle gets MebokiCommit, the 7-character
+#                       git commit, which Settings › About shows in place of the version.
 #   MEBOKI_APP_DIR      where the bundle is built (default: build/Meboki.app)
 set -euo pipefail
 
@@ -74,6 +76,10 @@ PLIST="$APP/Contents/Info.plist"
 plist() { /usr/libexec/PlistBuddy -c "$1" "$PLIST"; }
 [ -z "${MEBOKI_VERSION:-}" ] || plist "Set :CFBundleShortVersionString $MEBOKI_VERSION"
 [ -z "${MEBOKI_BUILD:-}" ] || plist "Set :CFBundleVersion $MEBOKI_BUILD"
+if [ -z "${MEBOKI_VERSION:-}" ]; then
+  COMMIT="$(git -C "$ROOT" rev-parse --short=7 HEAD 2>/dev/null || true)"
+  [ -z "$COMMIT" ] || plist "Add :MebokiCommit string $COMMIT"
+fi
 if [ -n "${MEBOKI_FEED_URL:-}" ] || [ -n "${MEBOKI_UPDATE_KEY:-}" ]; then
   [ -n "${MEBOKI_FEED_URL:-}" ] && [ -n "${MEBOKI_UPDATE_KEY:-}" ] || { echo "Set both MEBOKI_FEED_URL and MEBOKI_UPDATE_KEY."; exit 2; }
   case "$MEBOKI_FEED_URL" in
