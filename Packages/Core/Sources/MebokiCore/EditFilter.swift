@@ -39,14 +39,17 @@ public enum EditFilter {
             if expandsSlang(e, language: language) { return [] }
             // Parts that are never right in German, Dutch, Italian or Spanish: a chat word spelled out ("nen gefallen"
             // → "einen Gefallen" keeps only the capital), a capital or a final period added to text written all in
-            // lowercase (chat: "gibts heute noch kuchen?"), and, in Swiss Standard German, "ss" → "ß".
+            // lowercase (chat: "gibts heute noch kuchen?"), in Swiss Standard German "ss" → "ß", and in Germany and
+            // Austria a correct "ß" respelled "ss" ("Grüße" → "Grüsse").
             let rulesLanguage = language == .unsure ? (lean() ?? .unsure) : language
             let data = LanguageData.of(rulesLanguage)
             let swiss = language == .german && options.germanVariant == .swiss
+            let standardGerman = language == .german && options.germanVariant != .swiss
             let lowercaseText = data != nil && writtenInLowercase(chunk)
             let parts = data != nil
                 ? keepParts(of: e, in: chunk) { p in
                     !expandsSlang(p, language: rulesLanguage) && !(swiss && isSharpS(p))
+                        && !(standardGerman && dropsSharpS(p))
                         && !(lowercaseText && onlyTidies(p, in: chunk))
                 }
                 : [e]
@@ -60,8 +63,12 @@ public enum EditFilter {
                 if english {
                     commas = keepParts(of: e, in: chunk) { allowsSerialComma($0, in: chunk, oxford: options.oxfordComma) }
                 } else if data != nil, language != .unsure {
-                    // No serial comma in these languages: an added one is dropped, a removed one is a fix.
-                    commas = keepParts(of: e, in: chunk) { SerialComma.change($0, in: chunk, language: language) <= 0 }
+                    // No serial comma in these languages: an added one is dropped, a removed one is a fix. In German
+                    // the optional comma between two main clauses ("…, und am Abend grillen wir") stays.
+                    commas = keepParts(of: e, in: chunk) {
+                        SerialComma.change($0, in: chunk, language: language) <= 0
+                            && !(language == .german && removesMainClauseComma($0, in: chunk))
+                    }
                 } else {
                     commas = [e]
                 }
@@ -392,6 +399,44 @@ public enum EditFilter {
     static func isSharpS(_ e: Edit) -> Bool {
         e.replacement.contains { $0 == "ß" || $0 == "ẞ" }
             && e.replacement.replacingOccurrences(of: "ß", with: "ss").replacingOccurrences(of: "ẞ", with: "SS") == e.original
+    }
+
+    /// The edit only turns "ß" into "ss", and every such "ß" has a vowel after it ("Grüße" → "Grüsse", "Straße",
+    /// "heißen"): Swiss spelling, wrong in Germany and Austria. Gemma 4 E4B does it with no Swiss line in the
+    /// prompt. A "ß" at a word's end or before a consonant may be old spelling after a short vowel ("daß" → "dass",
+    /// "muß" → "muss", "wäßrig"), a real fix, so those stay.
+    static func dropsSharpS(_ e: Edit) -> Bool {
+        guard e.original.contains(where: { $0 == "ß" || $0 == "ẞ" }),
+              e.original.replacingOccurrences(of: "ß", with: "ss").replacingOccurrences(of: "ẞ", with: "SS") == e.replacement
+        else { return false }
+        let chars = Array(e.original)
+        let vowels: Set<Character> = ["a", "e", "i", "o", "u", "y", "ä", "ö", "ü"]
+        for (i, c) in chars.enumerated() where c == "ß" || c == "ẞ" {
+            guard i + 1 < chars.count, vowels.contains(Character(chars[i + 1].lowercased())) else { return false }
+        }
+        return true
+    }
+
+    // MARK: German main-clause comma
+
+    /// Subject pronouns: one of them in the first words after "und" / "oder" means a new main clause follows.
+    static let germanSubjectPronouns: Set<String> = ["ich", "du", "er", "sie", "es", "wir", "man"]
+
+    /// The edit only removes the comma before "und" or "oder", and a main clause with its own subject follows
+    /// ("Wir nehmen Obst mit, und am Abend grillen wir am Ufer."): the comma is optional there (amtliche Regelung
+    /// §73), so removing it is style, not a fix. Precision-first: the subject must be a pronoun among the first
+    /// four words; without one the removal may be a real fix ("Er kam, und ging wieder.") and stays. A list's comma
+    /// (`SerialComma`) is never this rule's business.
+    static func removesMainClauseComma(_ e: Edit, in chunk: String) -> Bool {
+        guard e.replacement.trimmingCharacters(in: .whitespaces).isEmpty,
+              e.original.trimmingCharacters(in: .whitespaces) == "," else { return false }
+        let ns = chunk as NSString
+        guard NSMaxRange(e.range) <= ns.length else { return false }
+        let after = ns.substring(from: NSMaxRange(e.range))
+        let sentence = after.prefix { !"\n\r.!?;:".contains($0) }
+        let words = sentence.split(whereSeparator: { !$0.isLetter }).prefix(5).map { $0.lowercased() }
+        guard let conj = words.first, conj == "und" || conj == "oder" else { return false }
+        return words.dropFirst().contains(where: germanSubjectPronouns.contains)
     }
 
     // MARK: British collective nouns

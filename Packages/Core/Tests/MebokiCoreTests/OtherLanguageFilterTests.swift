@@ -53,4 +53,30 @@ import Testing
         // Casual: no ¿ added, no capitals, no final period; the accent fix stays.
         #expect(checked(input, reply, options: CheckOptions(casual: true)) == "qué hora es? llego tarde hoy, lo siento mucho")
     }
+
+    /// Hand test 2026-12-08: Gemma 4 E4B respelled "Grüße" as Swiss "Grüsse" with German spelling Germany. Only a
+    /// "ß" with a vowel after it is kept; old spellings after a short vowel ("daß", "muß") still get fixed.
+    @Test func sharpSStaysInGermany() {
+        let gruesse = "Liebe Grüße an alle in Berlin! Wir sehen uns nächste Woche in der Straße am Park."
+        #expect(checked(gruesse, "Liebe Grüsse an alle in Berlin! Wir sehen uns nächste Woche in der Strasse am Park.") == gruesse)
+        let old = "Ich glaube, daß er morgen früh los muß, sonst wird es zu spät für den Zug."
+        #expect(checked(old, "Ich glaube, dass er morgen früh los muss, sonst wird es zu spät für den Zug.")
+                == "Ich glaube, dass er morgen früh los muss, sonst wird es zu spät für den Zug.")
+        // Switzerland: ss is right, the respelling into ss stays (and ss → ß is dropped by the Swiss rule).
+        let swiss = CheckOptions(germanVariant: .swiss)
+        #expect(checked(gruesse, "Liebe Grüsse an alle in Berlin! Wir sehen uns nächste Woche in der Strasse am Park.", options: swiss)
+                == "Liebe Grüsse an alle in Berlin! Wir sehen uns nächste Woche in der Strasse am Park.")
+    }
+
+    /// Hand test 2026-12-08: the optional comma between two main clauses joined by "und" was removed. A comma
+    /// before "und" with no new subject after it is wrong, and its removal stays a fix.
+    @Test func mainClauseCommaBeforeUnd() {
+        let optional = "Wir nehmen Brot, Käse und Obst mit, und am Abend grillen wir am Ufer."
+        #expect(checked(optional, "Wir nehmen Brot, Käse und Obst mit und am Abend grillen wir am Ufer.") == optional)
+        let oder = "Kommst du heute Abend mit ins Kino, oder bleibst du lieber zu Hause?"
+        #expect(checked(oder, "Kommst du heute Abend mit ins Kino oder bleibst du lieber zu Hause?") == oder)
+        let wrong = "Er kam gestern sehr spät nach Hause, und ging sofort ins Bett."
+        #expect(checked(wrong, "Er kam gestern sehr spät nach Hause und ging sofort ins Bett.")
+                == "Er kam gestern sehr spät nach Hause und ging sofort ins Bett.")
+    }
 }
