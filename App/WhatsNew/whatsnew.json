@@ -1,5 +1,28 @@
 [
   {
+    "version": "1.0.13",
+    "date": "2026-12-09",
+    "highlights": [
+      {
+        "kind": "new",
+        "symbol": "character.bubble",
+        "title": "Check German, Dutch, Italian and Spanish",
+        "body": "Meboki can now check text in German, Dutch, Italian and Spanish as well as English. Turn languages on in Settings › Writing › Languages; the ones your Mac uses are on already. Text in a language you haven't turned on is skipped. These languages are in beta: they are checked less accurately than English, and work best with Gemma 4 E4B or a cloud model."
+      },
+      {
+        "kind": "new",
+        "symbol": "textformat",
+        "title": "Oxford comma, your way",
+        "body": "A new switch in Settings › Writing decides whether Meboki suggests the comma before \"and\" in a list (\"red, white, and blue\"). It's off by default, so Meboki no longer adds that comma everywhere. Turn it on and Meboki adds it and never removes it."
+      }
+    ],
+    "items": [
+      { "kind": "new", "text": "German spelling for Switzerland: with it on, Meboki writes ss instead of ß." },
+      { "kind": "improved", "text": "The English variant (US or UK) is now set only in Settings › Writing, which keeps the menu-bar popover shorter." },
+      { "kind": "improved", "text": "Underlines are now flatter by default. To make them wavier, move the Wave slider in Settings › Appearance." }
+    ]
+  },
+  {
     "version": "1.0.12",
     "date": "2026-12-05",
     "highlights": [
