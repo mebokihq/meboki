@@ -46,7 +46,7 @@ Quick start: `swift build && swift test`, then `Scripts/make-app.sh --install` t
 - 7-day trial (active days only), then free mode: the hotkey check with every model stays free; automatic check, bubble and island, Check level and Casual mode need a licence. Keys are checked offline (Ed25519, `LicenceKey`).
 - `LicenceManager` joins the stored key, the revoked list and the trial clock into an `Entitlement`. **The check flow must read the `effective…` settings** (`effectivePopupStyle`, `effectiveCheckLevel`, `effectiveCasualMode`, `effectiveUnderlineAsYouType`, `effectiveAppMode(_:)`), never the stored ones. In free mode Settings keeps the stored values, dimmed with a lock.
 - `meboki://activate?key=…` activates a key (`AppDelegate.handleActivationURL`) but never replaces a different working key.
-- Notices: which one is due is a pure function in Core (`LicenceNotices`), shown by `AppDelegate.showDueLicenceNotices`. One Trial ended window, one per revoked or expired key, one last-day toast. Nothing else nags.
+- Notices: which one is due is a pure function in Core (`LicenceNotices`), shown by `AppDelegate.showDueLicenceNotices`. One Trial ended window, one per revoked or expired key, two trial toasts (6th active day "2 days left", 7th "Last day"), and in free mode after the trial at most three reminders (days 3, 14, 45 after `freeModeSince`; after a hotkey check that found mistakes, or at launch / wake after 3 days without a check; one a day; off with Settings › Licence › Licence reminders). All toasts share one idle-and-retry path (`showLicenceToastWhenIdle`) and wait for the end of a review (the `session` didSet tries again); their buttons open Settings › Licence and hand its Buy link a `?source=` word (`BuySource`, in memory until the pane closes). Nothing else nags. Only the day of the last check is kept for this (`lastCheckDay`), never text.
 - Network: only a daily GET of the public revoked list, and only with a licence installed. Keychain access only on `TrialStore.queue`.
 - DEBUG builds accept keys signed with the test signing key; release builds never do.
 
@@ -101,6 +101,7 @@ App/Sources/Meboki/             menu-bar app (AppKit + SwiftUI), target "Meboki"
   Licence/LicenceManager.swift  licence state (`entitlement`: licensed / trial / free), activation, `recordCheck` per real check, daily revoked-list fetch, `transitions`; Licence/LicenceStore (key + revoked list files), TrialStore (Keychain + UserDefaults), LicenceCLI (DEBUG `--licence-status`, `--verify-licence <key>`)
   Licence/LicenceDebug.swift    DEBUG: `DebugClock` (real time + an offset in UserDefaults), `DebugSigner` (test keys and revoked lists, signed with the test signing key from the login Keychain)
   Settings/Panes/DebugPane.swift  DEBUG: Settings › Debug: licence status, trial presets, clock jumps, onboarding reset, test keys, revoked-list tools (`make-app.sh --debug --install`)
+  Licence/LicenceToasts.swift   `LicenceToast` (trial toasts and free-mode reminders: copy, symbol, Buy source), DEBUG `--licence-toast-demo`
   Licence/TrialEndedWindow.swift  the one-time notice window (trial ended / key no longer valid), `TrialEndedView`, `TrialEndedWindowController` (shown without activating)
   Licence/LicenceDemo.swift     DEBUG demos: `LicenceDemo` (own manager forced into a state), `TrialEndedDemo`, `PopoverDemo`, `DemoSnapshot`
   Settings/APIKeyStore.swift    BYOK API keys in the login Keychain (one item per provider)
@@ -167,7 +168,7 @@ Packages/Core/Sources/MebokiCore/        pure Swift, no AppKit, unit-tested
   Licence.swift                 LicenceKey (clean pasted text, verify `MEBOKI-` key offline with Ed25519 via CryptoKit), LicenceInfo, LicenceError, LicenceText (all licence strings)
   RevokedList.swift             signed list of refunded key IDs: parse + verify, newest `issued` wins
   TrialClock.swift              7 active days (local `yyyy-MM-dd`), rollback-proof, merge of two stores
-  LicenceNotice.swift           `LicenceNotices`: which one-time notice is due (trial ended, key revoked / expired, last-day toast) from the entitlement, the flags and onboarding state
+  LicenceNotice.swift           `LicenceNotices`: which one-time notice is due (trial ended, key revoked / expired), `trialToastDue` (2 days left, last day), `freeReminderDue` (free-mode reminders, `FreeReminder.days`), `BuySource` (the Buy link's `?source=`)
   UpdateRules.swift             `UpdateFeed` (a valid feed address + public key), `UpdateTiming` (when an automatic install may run), `UpdateNudge` (popup badge: pill, banner from day 7, version order), `UpdateText` (all update strings)
   WhatsNew.swift                What's new entries (`whatsnew.json`), `releases(from:to:)` (skipped versions included), `decide` (once per version, silent on a fresh install or downgrade), `history` (the changelog)
   PopupKeyMap.swift             `Shortcut` (key code, Carbon modifiers, label) and the popup keys: matching (keypad Enter, ↑ ↓ aliases, ⌘ leniency), recording rules and conflicts, key-guard roles
@@ -196,7 +197,7 @@ Runtime paths: models in `~/Library/Application Support/Meboki/Models/`, logs in
 
 ## Commands
 
-DEBUG demo flags (own defaults suite and demo Keychain service, never the real state): `--settings-demo <pane> [--dark] [--licence-state trial|trialFresh|lastDay|free|licensed|revoked]`, `--onboarding-demo <step> [--trusted] [--no-model] [--licence-state …]`, `--popover-demo [--licence-state …] [--dark]`; each takes `--apple-model <state>` and `--use-apple` for Apple's built-in model, `--trial-ended-demo [--revoked|--expired] [--dark]`. With `MEBOKI_DEMO_SNAPSHOT=<file.png>` the onboarding, popover and notice demos draw their window into that file and quit (works with the screen locked).
+DEBUG demo flags (own defaults suite and demo Keychain service, never the real state): `--settings-demo <pane> [--dark] [--licence-state trial|trialFresh|lastDay|free|licensed|revoked]`, `--onboarding-demo <step> [--trusted] [--no-model] [--licence-state …]`, `--popover-demo [--licence-state …] [--dark]`; each takes `--apple-model <state>` and `--use-apple` for Apple's built-in model, `--trial-ended-demo [--revoked|--expired] [--dark]`, `--licence-toast-demo twoDays|lastDay|reminder1|reminder3|fallback [--island] [--dark]` (prints the window number for `screencapture -l`); `--settings-demo` also takes `--size WxH` and `--scroll-end`. With `MEBOKI_DEMO_SNAPSHOT=<file.png>` the onboarding, popover and notice demos draw their window into that file and quit (works with the screen locked).
 
 ```sh
 swift build                                   # app + core

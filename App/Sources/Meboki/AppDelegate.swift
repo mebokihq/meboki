@@ -52,7 +52,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             showUpdate: { [weak self] in self?.updates.showUpdate() })
         let c = SettingsWindowController(model: model, settings: settings, store: store)
         // Closing Settings gives the keyboard back to the app the user was in.
-        c.onClose = { [weak self] in
+        c.onClose = { [weak self, weak model] in
+            model?.buySource = nil  // the Buy link's source lives only while the pane is open
             guard let app = self?.targetApp, !app.isTerminated else { return }
             app.activate()
         }
@@ -68,7 +69,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private var noticeWindow: TrialEndedWindowController?
     /// The What's new window (after an update, or right-click menu › What's New…).
     private var whatsNewWindow: WhatsNewWindowController?
-    private var lastDayRetryPending = false
+    /// A licence toast waits for a quiet moment (`showLicenceToastWhenIdle`).
+    private var licenceToastRetryPending = false
+    /// A hotkey check in free mode just found this many mistakes: a free-mode reminder may follow it.
+    private var reminderMistakes: Int?
+    /// Launch or wake: the free-mode reminder's fallback may show at the next quiet moment.
+    private var reminderFallbackArmed = false
     /// The island HUD (popup style `island`, design_code.md §5.6): checking, review, done and messages.
     private let island = IslandPanel()
     private let overlay = UnderlineOverlay()
@@ -223,7 +229,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         /// shows fixes even without underlines).
         var watchesEdits: Bool { mode == .underlines || island }
     }
-    private var session: Session?
+    private var session: Session? {
+        // A licence toast waits for the end of a review (design_code.md §8.9): try again once it ends.
+        didSet {
+            guard session == nil, oldValue != nil else { return }
+            DispatchQueue.main.async { [weak self] in self?.showLicenceToastWhenIdle() }
+        }
+    }
 
     private var selectedModel: ModelInfo {
         get { Catalog.byID(UserDefaults.standard.string(forKey: "modelID")) ?? Catalog.recommended }
@@ -512,6 +524,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         #if DEBUG
         menu.addItem(NSMenuItem(title: "Component Gallery (Debug)", action: #selector(showGallery), keyEquivalent: ""))
         menu.addItem(buildLicenceDebugMenu())
+        // Settings › Debug can't reach these private actions; it posts this (the icon may sit under the notch).
+        NotificationCenter.default.addObserver(forName: Self.debugReminderAction, object: nil, queue: .main) { [weak self] n in
+            MainActor.assumeIsolated {
+                switch n.userInfo?["action"] as? String {
+                case "freeModeDay": self?.debugFreeModeDay()
+                case "resetReminders": self?.debugResetReminders()
+                case "fallback": self?.debugReminderFallback()
+                default: break
+                }
+            }
+        }
         #endif
         menu.addItem(.separator())
         menu.addItem(NSMenuItem(title: String(localized: "Quit Meboki"), action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q"))
@@ -549,7 +572,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             openSettings: { [weak self] in self?.showSettings() },
             openGeneral: { [weak self] in self?.showSettings(pane: .general) },
             openModels: { [weak self] in self?.showSettings(pane: .models) },
-            openLicence: { [weak self] in self?.showLicence() },
+            openLicence: { [weak self] in self?.showLicence(source: .popover) },
             showUpdate: { [weak self] in self?.showUpdate() },
             quit: { NSApp.terminate(nil) }))
         refreshStatus()
@@ -621,8 +644,20 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         licence.$trial.dropFirst().receive(on: DispatchQueue.main)
             .sink { [weak self] _ in self?.showDueLicenceNotices() }
             .store(in: &settingsObservers)
+        // After a wake from sleep, a free-mode reminder may show at the next quiet moment (its fallback). The
+        // licence manager refreshes the day on the same notice first.
+        NSWorkspace.shared.notificationCenter.publisher(for: NSWorkspace.didWakeNotification)
+            .receive(on: DispatchQueue.main)
+            .sink { [weak self] _ in
+                DispatchQueue.main.asyncAfter(deadline: .now() + 3) {
+                    self?.reminderFallbackArmed = true
+                    self?.showDueLicenceNotices()
+                }
+            }
+            .store(in: &settingsObservers)
         // At launch: once everything else is up (and after onboarding, which calls this again when it closes).
         // What's new after an update comes first; a licence notice waits until it is closed.
+        reminderFallbackArmed = true
         DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { [weak self] in
             self?.showWhatsNewIfDue()
             self?.showDueLicenceNotices()
@@ -714,11 +749,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     // MARK: Licence notices (PLAN.md §6 "Where the user meets the paywall")
 
-    /// The one-time window notice ("Your trial has ended" / "no longer valid") and the last-day toast, whichever
-    /// is due. Safe to call again and again: `LicenceNotices` (Core) decides from the current state and the flags,
-    /// and each notice sets its flag when it is shown. Called at launch, on every entitlement change, when the
-    /// trial clock changes and when onboarding closes.
+    /// The one-time window notice ("Your trial has ended" / "no longer valid"), or a licence toast (the trial's
+    /// 6th and 7th days, the free-mode reminders), whichever is due. Safe to call again and again:
+    /// `LicenceNotices` (Core) decides from the current state and the flags, and each notice sets its flag when
+    /// it is shown. Called at launch, on wake, on every entitlement change, when the trial clock changes, after a
+    /// free-mode hotkey check and when onboarding closes.
     private func showDueLicenceNotices() {
+        if let start = LicenceNotices.freeModeStart(entitlement: licence.entitlement, flags: settings.noticeFlags,
+                                                    today: licence.today) {
+            settings.freeModeSince = start
+            Log.write("licence: free mode after the trial since \(start)")
+        }
         guard noticeWindow?.isVisible != true, whatsNewWindow?.isVisible != true else { return }
         let busy = !settings.onboardingDone || onboarding?.isVisible == true
         if let notice = LicenceNotices.windowNotice(entitlement: licence.entitlement, kid: licence.storedKid,
@@ -727,7 +768,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             showLicenceNotice(notice)
             return
         }
-        showLastDayToastWhenIdle()
+        showLicenceToastWhenIdle()
     }
 
     private func showLicenceNotice(_ notice: LicenceNotice) {
@@ -741,7 +782,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         let w = TrialEndedWindowController(
             variant: variant, hotkey: settings.hotkey.display,
             actions: LicenceNoticeActions(
-                buy: { NSWorkspace.shared.open(LicenceManager.buyURL) },
+                buy: { NSWorkspace.shared.open(LicenceManager.buyURL(source: .trialEnded)) },
                 enterKey: { [weak self] in self?.showLicence() },
                 continueFree: {}))
         // Not inside `windowWillClose`: that would drop the last reference to the window while it closes.
@@ -750,31 +791,81 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         w.show()
     }
 
-    /// The last trial day, after its first check: one toast, once. It waits while a check runs or a popup,
-    /// message or the menu-bar popover is on screen, and tries again every 2 s (up to 10 minutes).
-    private func showLastDayToastWhenIdle(attempt: Int = 0) {
+    /// The licence toast due now: a trial toast, or a free-mode reminder after a hotkey check that found
+    /// mistakes (`reminderMistakes`) or, after launch or wake, its fallback (`reminderFallbackArmed`).
+    private func dueLicenceToast() -> LicenceToast? {
         let busy = !settings.onboardingDone || onboarding?.isVisible == true
-        guard LicenceNotices.lastDayToastDue(entitlement: licence.entitlement,
-                                             isLastTrialDay: licence.isLastTrialDay && licence.trialTodayCounted,
-                                             flags: settings.noticeFlags, onboardingBusy: busy) else { return }
-        let idle = !isChecking && checkTask == nil && !popup.isVisible && !island.isVisible && !toasts.isVisible
-            && !popover.isVisible && noticeWindow == nil
-        guard idle else {
-            guard attempt < 300, !lastDayRetryPending else { return }
-            lastDayRetryPending = true
-            DispatchQueue.main.asyncAfter(deadline: .now() + 2) { [weak self] in
-                guard let self else { return }
-                self.lastDayRetryPending = false
-                self.showLastDayToastWhenIdle(attempt: attempt + 1)
-            }
+        if let t = LicenceNotices.trialToastDue(entitlement: licence.entitlement, daysLeft: licence.trialDaysLeft,
+                                                todayCounted: licence.trialTodayCounted, flags: settings.noticeFlags,
+                                                onboardingBusy: busy) {
+            return .trial(t)
+        }
+        guard !busy else { return nil }
+        let afterCheck: Int?
+        if let n = reminderMistakes { afterCheck = n } else if reminderFallbackArmed { afterCheck = nil } else { return nil }
+        return LicenceNotices.freeReminderDue(entitlement: licence.entitlement, flags: settings.noticeFlags,
+                                              today: licence.today, lastCheckDay: settings.lastCheckDay,
+                                              afterCheck: afterCheck).map { .reminder($0) }
+    }
+
+    /// One idle-and-retry path for every licence toast: it waits while a check runs, a review is open (underlines
+    /// included), or a popup, message, the island, the menu-bar popover or a notice window is on screen, and tries
+    /// again every 2 s (up to 10 minutes) and when the review ends.
+    /// What is due is decided again on each try, so a toast that stopped being due never shows.
+    private func showLicenceToastWhenIdle(attempt: Int = 0) {
+        guard let due = dueLicenceToast() else {
+            reminderMistakes = nil
+            reminderFallbackArmed = false
             return
         }
-        settings.lastDayNoticeShown = true
-        Log.write("licence: last-day toast shown")
-        toast(.info, String(localized: "Last day of the full trial"),
-              detail: String(localized: "From tomorrow Meboki checks only on \(settings.hotkey.display)"),
-              symbol: "clock", actionTitle: String(localized: "Details"), action: { [weak self] in self?.showLicence() },
-              near: nil, duration: 10)
+        let quiet = !isChecking && checkTask == nil && !popup.isVisible && !island.isVisible && !toasts.isVisible
+            && !popover.isVisible && noticeWindow == nil && whatsNewWindow?.isVisible != true
+        // Every licence toast also waits for the end of a review (its underlines may still be up), so it never
+        // lands next to fresh underlines; the session's end tries again.
+        let reviewOver = session == nil
+        if quiet && reviewOver {
+            presentLicenceToast(due)
+            return
+        }
+        guard !licenceToastRetryPending else { return }
+        guard attempt < 300 else { reminderMistakes = nil; reminderFallbackArmed = false; return }
+        licenceToastRetryPending = true
+        DispatchQueue.main.asyncAfter(deadline: .now() + 2) { [weak self] in
+            guard let self else { return }
+            self.licenceToastRetryPending = false
+            self.showLicenceToastWhenIdle(attempt: attempt + 1)
+        }
+    }
+
+    private func presentLicenceToast(_ due: LicenceToast) {
+        switch due {
+        case .trial(let t): settings.noticeFlags = settings.noticeFlags.marking(t)
+        case .reminder(let r): settings.noticeFlags = settings.noticeFlags.marking(r, today: licence.today)
+        }
+        reminderMistakes = nil
+        reminderFallbackArmed = false
+        Log.write("licence: \(due.logName) shown")
+        let text = due.text(hotkey: settings.hotkey.display)
+        let source = due.buySource
+        toast(.info, text.title, detail: text.detail, symbol: text.symbol, actionTitle: text.actionTitle,
+              action: { [weak self] in self?.showLicence(source: source) }, near: nil, topCenter: true,
+              duration: LicenceToast.duration)
+    }
+
+    /// A real check ran (hotkey or automatic): counts a trial day and keeps today's date (only the day) for the
+    /// free-mode reminder's fallback.
+    private func noteRealCheck() {
+        licence.recordCheck()
+        let today = licence.today
+        if settings.lastCheckDay != today { settings.lastCheckDay = today }
+    }
+
+    /// A hotkey check in free mode found `mistakes` (only the count is kept): a free-mode reminder may follow,
+    /// once its review or popup is closed.
+    private func freeModeCheckFound(_ mistakes: Int) {
+        guard mistakes > 0, licence.entitlement == .free(.trialEnded) else { return }
+        reminderMistakes = mistakes
+        showLicenceToastWhenIdle()
     }
 
     /// `meboki://activate?key=…`, from the purchase page, or launched by it. The URL is untrusted input: only the
@@ -818,7 +909,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
 
     /// Opens Settings on the Licence pane (the popover rows, the notices and `meboki://activate` call this).
-    func showLicence() { showSettings(pane: .licence) }
+    /// `source` goes on the pane's Buy link until the pane closes; without one it says `settings`.
+    func showLicence(source: BuySource? = nil) {
+        settingsWindow.model.buySource = source
+        showSettings(pane: .licence)
+    }
 
     private static let maxActivationKeyLength = 2_000
 
@@ -838,6 +933,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         sub.addItem(.separator())
         for (title, action) in [("Add a Trial Day", #selector(debugAddTrialDay)), ("End Trial Now", #selector(debugEndTrial)),
                                 ("Reset Trial and Notice Flags", #selector(debugResetTrial)),
+                                ("Free Mode +1 Day", #selector(debugFreeModeDay)),
+                                ("Reset Reminders", #selector(debugResetReminders)),
+                                ("Show Due Reminder Now (Fallback)", #selector(debugReminderFallback)),
                                 ("Remove Licence", #selector(debugRemoveLicence)),
                                 ("Fetch Revoked List Now", #selector(debugFetchRevoked))] {
             let item = NSMenuItem(title: title, action: action, keyEquivalent: "")
@@ -852,13 +950,41 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     private func refreshLicenceStatusItem() {
         licenceStatusItem.title = LicenceManager.describe(licence.entitlement) + " · \(licence.trialDaysUsed) day(s) used"
+            + (settings.freeModeSince.map { " · free since \($0), reminders \(settings.freeReminderStep)/3" } ?? "")
     }
 
     @objc private func debugAddTrialDay() { licence.debugAddTrialDay(); refreshLicenceStatusItem() }
     @objc private func debugEndTrial() { licence.debugEndTrial(); refreshLicenceStatusItem() }
     @objc private func debugResetTrial() { licence.debugResetTrial(); refreshLicenceStatusItem() }
     @objc private func debugRemoveLicence() { licence.removeLicence(); refreshLicenceStatusItem() }
+    /// Moves the free-mode start, the last reminder and the last check one day back, as if a day had passed (the
+    /// trial clock stays as it is).
+    @objc private func debugFreeModeDay() {
+        func back(_ day: String?) -> String? {
+            guard let day, let d = Self.debugDayFormatter.date(from: day) else { return day }
+            return Self.debugDayFormatter.string(from: d.addingTimeInterval(-86_400))
+        }
+        settings.freeModeSince = back(settings.freeModeSince)
+        settings.lastReminderDay = back(settings.lastReminderDay)
+        settings.lastCheckDay = back(settings.lastCheckDay)
+        refreshLicenceStatusItem()
+        Log.write("licence: debug free mode +1 day (since \(settings.freeModeSince ?? "unset"))")
+    }
+    @objc private func debugResetReminders() { settings.resetFreeReminders(); showDueLicenceNotices(); refreshLicenceStatusItem() }
+    /// As after a wake: the fallback reminder shows when it is due.
+    @objc private func debugReminderFallback() {
+        DispatchQueue.main.async { self.reminderFallbackArmed = true; self.showDueLicenceNotices() }
+    }
+    private static let debugDayFormatter: DateFormatter = {
+        let f = DateFormatter()
+        f.locale = Locale(identifier: "en_US_POSIX")
+        f.timeZone = TimeZone(identifier: "UTC")
+        f.dateFormat = "yyyy-MM-dd"
+        return f
+    }()
     @objc private func debugFetchRevoked() { licence.fetchRevokedIfDue(force: true) }
+    /// Posted by Settings › Debug with `userInfo["action"]`: `freeModeDay`, `resetReminders`, `fallback`.
+    static let debugReminderAction = Notification.Name("MebokiDebugReminderAction")
     #endif
 
     // MARK: Settings window (§8)
@@ -1681,7 +1807,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
         let id = checkID
         spaceChangedDuringCheck = false
-        licence.recordCheck()  // a real check: counts a trial day
+        noteRealCheck()  // a real check: counts a trial day
         setChecking(true, status: String(localized: "Checking…"))
         let modelName = activeModelName
         let useIsland = settings.effectivePopupStyle == .island
@@ -1772,6 +1898,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
                                        checkDuration: Date().timeIntervalSince(started),
                                        checkID: id, liveEligible: liveEligible, pipeline: pipe)
                 self.startReview()
+                self.freeModeCheckFound(list.fixes.count)
             } catch {
                 // Cancelled checks (CancellationError, or URLError.cancelled from URLSession) stay silent.
                 guard self.checkID == id, !Task.isCancelled, (error as? URLError)?.code != .cancelled else { return }
@@ -3403,7 +3530,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             return
         }
         // Counts a trial day only when the pass really asked the model (not a focus, nor a cache hit).
-        if let r = update.result, r.requests > 0 { licence.recordCheck() }
+        if let r = update.result, r.requests > 0 { noteRealCheck() }
         // The model changed since this check started: drop it. The text check below drops one for text that's gone.
         guard let result = update.result, let t = autoTarget, autoCheckAllowed(t), let pipe = autoPipeline,
               pipe === pipeline else { return }
@@ -3435,7 +3562,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     private func toast(_ kind: MessageKind, _ title: String, detail: String? = nil, symbol: String? = nil,
                        actionTitle: String? = nil, action: (() -> Void)? = nil,
-                       near frame: CGRect?, duration: TimeInterval = 4) {
+                       near frame: CGRect?, topCenter: Bool = false, duration: TimeInterval = 4) {
         // Island style shows messages in the island (§5.8).
         if settings.effectivePopupStyle == .island {
             toasts.hide(animated: false)
@@ -3445,7 +3572,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
         toasts.show(ToastContent(kind: kind, title: title, detail: detail, symbol: symbol,
                                  actionTitle: actionTitle, action: action, duration: duration),
-                    field: frame)
+                    field: frame, topCenter: topCenter)
     }
 
     private func showAccessibilityToast(near frame: CGRect?) {

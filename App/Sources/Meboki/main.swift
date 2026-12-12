@@ -77,6 +77,13 @@ MainActor.assumeIsolated {
         LicenceCLI.run(CommandLine.arguments)
         return
     }
+    // `.build/debug/Meboki --licence-toast-demo twoDays|lastDay|reminder1|reminder3|fallback [--island] [--dark]`:
+    // a licence toast (trial or free-mode reminder) over a fake field.
+    if CommandLine.arguments.contains("--licence-toast-demo") {
+        LicenceToastDemo.show(CommandLine.arguments)
+        app.run()
+        return
+    }
     if CommandLine.arguments.contains("--demo-popups") {
         DemoPopups.show()
         app.run()

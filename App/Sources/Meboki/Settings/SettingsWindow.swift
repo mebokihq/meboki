@@ -95,7 +95,7 @@ enum SettingsPane: String, CaseIterable, Identifiable {
         case .privacy: ["Text sent to the internet", "Cloud", "Model downloads", "Logs", "Diagnostics", "Short text snippets in logs",
                         "Licence check", "Revoked keys"]
         case .licence: ["Licence", "License", "Trial", "Free mode", "Activate", "Buy a Licence", "Licence key", "Key",
-                        "Paste", "Remove Licence", "Lost your key", "Refund", "Unlock", "What a licence adds"]
+                        "Paste", "Remove Licence", "Lost your key", "Refund", "Unlock", "What a licence adds", "Licence reminders", "Reminders"]
         case .about: ["Version", "Source code", "Acknowledgements", "Licensed to", "Welcome Guide", "Onboarding", "Accessibility"]
         #if DEBUG
         case .debug: []
@@ -161,7 +161,9 @@ struct SettingsToast: Equatable {
 /// Window state shared by the panes; settings themselves live in `AppSettings`.
 @MainActor
 final class SettingsModel: ObservableObject {
-    @Published var pane: SettingsPane
+    @Published var pane: SettingsPane {
+        didSet { if pane != .licence { buySource = nil } }
+    }
     @Published var search = ""
     @Published var recording = false
     /// What the recorder sets while `recording`: a popup key, or nil for the global hotkey.
@@ -182,6 +184,9 @@ final class SettingsModel: ObservableObject {
     @Published var licenceError: String?
     /// A neutral line under the key field (a link brought a second key while one is active).
     @Published var licenceNote: String?
+    /// Where Settings › Licence was opened from (a licence toast, the popover), for its Buy link; nil says
+    /// `settings`. Kept in memory only, until the pane closes.
+    var buySource: BuySource?
 
     private var toastHide: DispatchWorkItem?
 

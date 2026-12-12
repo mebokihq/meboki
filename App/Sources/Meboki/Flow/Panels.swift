@@ -146,6 +146,14 @@ enum PanelGeometry {
     /// frame, above the field instead. If neither fits (a field as tall as the screen), at the bottom of the
     /// visible frame. Always clamped to the visible frame with `margin`. Without a field frame, anchored below
     /// the mouse pointer.
+    /// Centered just under the menu bar of the screen that holds the pointer.
+    static func topCenter(for size: CGSize, margin: CGFloat = 12) -> CGPoint {
+        let mouse = NSEvent.mouseLocation
+        let screen = NSScreen.screens.first { $0.frame.contains(mouse) } ?? NSScreen.main
+        let visible = screen?.visibleFrame ?? CGRect(x: 0, y: 0, width: 1440, height: 900)
+        return CGPoint(x: visible.midX - size.width / 2, y: visible.maxY - margin - size.height)
+    }
+
     static func origin(for size: CGSize, field: CGRect?, gap: CGFloat, dx: CGFloat = 0, margin: CGFloat = 12) -> CGPoint {
         let anchor = field ?? CGRect(origin: NSEvent.mouseLocation, size: .zero).insetBy(dx: 0, dy: -8)
         let center = CGPoint(x: anchor.midX, y: anchor.midY)

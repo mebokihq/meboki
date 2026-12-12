@@ -902,3 +902,15 @@
 "Use ⌃, ⌥ or ⌘ with a letter, number or Space" = "Verwende ⌃, ⌥ oder ⌘ mit einem Buchstaben, einer Ziffer oder der Leertaste";
 "Restore Defaults" = "Standard wiederherstellen";
 "Popup keys work while a popup is open. A letter, number or Space needs ⌃, ⌥ or ⌘." = "Die Popup-Tasten gelten, solange ein Popup offen ist. Buchstaben, Ziffern und die Leertaste brauchen ⌃, ⌥ oder ⌘.";
+"2 days of the full trial left" = "Noch 2 Tage der vollen Testphase";
+"Only days you check text count. Then Meboki checks only on %@." = "Es zählen nur Tage, an denen du Text prüfst. Danach prüft Meboki nur noch mit %@.";
+"1 mistake found" = "1 Fehler gefunden";
+"%lld mistakes found" = "%lld Fehler gefunden";
+"With a licence, Meboki underlines them as you type." = "Mit einer Lizenz unterstreicht Meboki sie schon beim Tippen.";
+"Last reminder: with a licence, Meboki underlines them as you type." = "Letzte Erinnerung: Mit einer Lizenz unterstreicht Meboki sie schon beim Tippen.";
+"Meboki is in free mode" = "Meboki ist im Gratismodus";
+"Press %@ to check any text, or unlock underlines as you type." = "Drücke %@, um beliebigen Text zu prüfen, oder schalte Unterstreichungen beim Tippen frei.";
+"Last reminder: press %@ to check any text, or unlock underlines as you type." = "Letzte Erinnerung: Drücke %@, um beliebigen Text zu prüfen, oder schalte Unterstreichungen beim Tippen frei.";
+"Reminders" = "Erinnerungen";
+"Licence reminders" = "Lizenz-Erinnerungen";
+"At most three short notes in the weeks after the trial" = "Höchstens drei kurze Hinweise in den Wochen nach der Testphase";

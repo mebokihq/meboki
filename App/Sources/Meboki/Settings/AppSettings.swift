@@ -119,6 +119,12 @@ final class AppSettings: ObservableObject {
         trialEndNoticeShown = defaults.bool(forKey: Key.trialEndNoticeShown)
         lastDayNoticeShown = defaults.bool(forKey: Key.lastDayNoticeShown)
         revokedNoticeShownKid = defaults.string(forKey: Key.revokedNoticeShownKid)
+        twoDaysNoticeShown = defaults.bool(forKey: Key.twoDaysNoticeShown)
+        freeModeSince = defaults.string(forKey: Key.freeModeSince)
+        freeReminderStep = defaults.integer(forKey: Key.freeReminderStep)
+        lastReminderDay = defaults.string(forKey: Key.lastReminderDay)
+        lastCheckDay = defaults.string(forKey: Key.lastCheckDay)
+        licenceRemindersOn = defaults.object(forKey: Key.licenceRemindersOn) as? Bool ?? true
     }
 
     enum Key {
@@ -162,6 +168,12 @@ final class AppSettings: ObservableObject {
         static let trialEndNoticeShown = "trialEndNoticeShown"
         static let lastDayNoticeShown = "lastDayNoticeShown"
         static let revokedNoticeShownKid = "revokedNoticeShownKid"
+        static let twoDaysNoticeShown = "twoDaysNoticeShown"
+        static let freeModeSince = "freeModeSince"
+        static let freeReminderStep = "freeReminderStep"
+        static let lastReminderDay = "lastReminderDay"
+        static let lastCheckDay = "lastCheckDay"
+        static let licenceRemindersOn = "licenceRemindersOn"
     }
 
     /// Default `.card`.
@@ -381,22 +393,68 @@ final class AppSettings: ObservableObject {
         didSet { defaults.set(revokedNoticeShownKid, forKey: Key.revokedNoticeShownKid) }
     }
 
-    /// The three notice flags as one value, for `LicenceNotices` (Core).
+    /// The "2 days of the full trial left" toast was shown (once, ever).
+    @Published var twoDaysNoticeShown: Bool {
+        didSet { defaults.set(twoDaysNoticeShown, forKey: Key.twoDaysNoticeShown) }
+    }
+
+    /// The day (`yyyy-MM-dd`) free mode after the trial was first seen; the reminders count from it.
+    @Published var freeModeSince: String? {
+        didSet { defaults.set(freeModeSince, forKey: Key.freeModeSince) }
+    }
+
+    /// Free-mode reminders done (0…3).
+    @Published var freeReminderStep: Int {
+        didSet { defaults.set(freeReminderStep, forKey: Key.freeReminderStep) }
+    }
+
+    /// The day the last free-mode reminder was shown.
+    @Published var lastReminderDay: String? {
+        didSet { defaults.set(lastReminderDay, forKey: Key.lastReminderDay) }
+    }
+
+    /// The day of the last real check (`yyyy-MM-dd` only, nothing about the text), for the reminder fallback.
+    @Published var lastCheckDay: String? {
+        didSet { defaults.set(lastCheckDay, forKey: Key.lastCheckDay) }
+    }
+
+    /// Settings › Licence › Licence reminders (free mode only). Default on.
+    @Published var licenceRemindersOn: Bool {
+        didSet { defaults.set(licenceRemindersOn, forKey: Key.licenceRemindersOn) }
+    }
+
+    /// The notice flags as one value, for `LicenceNotices` (Core).
     var noticeFlags: LicenceNoticeFlags {
         get { LicenceNoticeFlags(trialEndNoticeShown: trialEndNoticeShown, lastDayNoticeShown: lastDayNoticeShown,
-                                 revokedNoticeShownKid: revokedNoticeShownKid) }
+                                 revokedNoticeShownKid: revokedNoticeShownKid, twoDaysNoticeShown: twoDaysNoticeShown,
+                                 freeModeSince: freeModeSince, freeReminderStep: freeReminderStep,
+                                 lastReminderDay: lastReminderDay, remindersOn: licenceRemindersOn) }
         set {
-            trialEndNoticeShown = newValue.trialEndNoticeShown
-            lastDayNoticeShown = newValue.lastDayNoticeShown
-            revokedNoticeShownKid = newValue.revokedNoticeShownKid
+            if trialEndNoticeShown != newValue.trialEndNoticeShown { trialEndNoticeShown = newValue.trialEndNoticeShown }
+            if lastDayNoticeShown != newValue.lastDayNoticeShown { lastDayNoticeShown = newValue.lastDayNoticeShown }
+            if revokedNoticeShownKid != newValue.revokedNoticeShownKid { revokedNoticeShownKid = newValue.revokedNoticeShownKid }
+            if twoDaysNoticeShown != newValue.twoDaysNoticeShown { twoDaysNoticeShown = newValue.twoDaysNoticeShown }
+            if freeModeSince != newValue.freeModeSince { freeModeSince = newValue.freeModeSince }
+            if freeReminderStep != newValue.freeReminderStep { freeReminderStep = newValue.freeReminderStep }
+            if lastReminderDay != newValue.lastReminderDay { lastReminderDay = newValue.lastReminderDay }
+            if licenceRemindersOn != newValue.remindersOn { licenceRemindersOn = newValue.remindersOn }
         }
     }
 
-    /// Debug reset of the one-shot notices.
+    /// Debug reset of the one-shot notices, the reminders included.
     func resetLicenceNotices() {
         trialEndNoticeShown = false
         lastDayNoticeShown = false
         revokedNoticeShownKid = nil
+        twoDaysNoticeShown = false
+        resetFreeReminders()
+    }
+
+    /// Debug reset of the free-mode reminders: free mode starts again from the next look.
+    func resetFreeReminders() {
+        freeModeSince = nil
+        freeReminderStep = 0
+        lastReminderDay = nil
     }
 
     // Effective values: the stored setting combined with the entitlement (`Entitlement` in Core). The check flow

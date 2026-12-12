@@ -53,14 +53,17 @@ final class ToastPanel {
     var windowNumber: Int { panel.windowNumber }
     var frame: CGRect { panel.frame }
 
-    func show(_ content: ToastContent, field: CGRect?) {
+    /// `topCenter`: centered under the menu bar of the screen with the pointer (licence toasts, which belong to
+    /// no field; design_code.md §8.9). Otherwise below `field`, or below the pointer without one.
+    func show(_ content: ToastContent, field: CGRect?, topCenter: Bool = false) {
         generation += 1
         let gen = generation
         let wasVisible = panel.isVisible
         if !wasVisible { appear.shown = false }
         let root = ToastRoot(content: content, dismiss: { [weak self] in self?.hide() }, appear: appear)
         let size = hosted.setRoot(root)
-        hosted.place(shapeOrigin: PanelGeometry.origin(for: size, field: field, gap: 14))
+        hosted.place(shapeOrigin: topCenter ? PanelGeometry.topCenter(for: size)
+                                            : PanelGeometry.origin(for: size, field: field, gap: 14))
         hosted.raiseAboveTarget()
         panel.alphaValue = 1
         if !wasVisible {

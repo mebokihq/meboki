@@ -24,6 +24,7 @@ struct LicencePane: View {
             } else {
                 getGroups
                 addsGroup
+                if licence.entitlement == .free(.trialEnded) { remindersGroup }
             }
             SettingsFootnote(symbol: "lock", text: "The key is checked on this Mac. No account, nothing is sent.")
             HStack(spacing: 6) {
@@ -135,7 +136,7 @@ struct LicencePane: View {
         SettingsGroupHeader("Get a licence")
         SettingsGroup {
             SettingsRow("Unlock everything", subtitle: "One payment. No subscription. Stays with you forever. The key arrives by email.") {
-                Button("Buy a Licence") { NSWorkspace.shared.open(LicenceManager.buyURL) }
+                Button("Buy a Licence") { NSWorkspace.shared.open(LicenceManager.buyURL(source: model.buySource ?? .settings)) }
                     .buttonStyle(.dsPrimary)
             }
         }
@@ -263,6 +264,20 @@ struct LicencePane: View {
                 SettingsLabel(title: title, subtitle: subtitle)
             }
         }, control: { EmptyView() })
+    }
+
+    // MARK: Reminders (free mode after the trial)
+
+    /// The switch for the free-mode reminders (at most three after the trial ends; PLAN.md §6).
+    private var remindersGroup: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            SettingsGroupHeader("Reminders")
+            SettingsGroup {
+                SettingsRow("Licence reminders", subtitle: "At most three short notes in the weeks after the trial") {
+                    SettingsSwitch(isOn: $settings.licenceRemindersOn, label: "Licence reminders")
+                }
+            }
+        }
     }
 
     // MARK: Licensed

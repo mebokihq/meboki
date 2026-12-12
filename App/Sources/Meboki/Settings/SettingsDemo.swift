@@ -67,6 +67,20 @@ enum SettingsDemo {
             print("settings window \(w.windowNumber)")
             fflush(stdout)
         }
+        // `--scroll-end`: the pane scrolled to its bottom (rows below the fold, such as Licence › Reminders).
+        if CommandLine.arguments.contains("--scroll-end"), let root = c.debugWindow?.contentView {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) {
+                func scrollViews(_ v: NSView) -> [NSScrollView] {
+                    (v as? NSScrollView).map { [$0] } ?? [] + v.subviews.flatMap(scrollViews)
+                }
+                for sv in scrollViews(root) {
+                    guard let doc = sv.documentView, doc.frame.height > sv.contentView.bounds.height else { continue }
+                    let y = doc.isFlipped ? doc.frame.height - sv.contentView.bounds.height : 0
+                    sv.contentView.scroll(to: NSPoint(x: 0, y: y))
+                    sv.reflectScrolledClipView(sv.contentView)
+                }
+            }
+        }
         DemoSnapshot.scheduleIfRequested(c.debugWindow)
     }
 }

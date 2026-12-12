@@ -86,7 +86,12 @@ final class LicenceManager: ObservableObject {
         #endif
         return URL(string: "https://meboki.com")!
     }()
-    static var buyURL: URL { baseURL.appendingPathComponent("api/checkout") }
+    /// The checkout link with `?source=` (which button or notice was clicked; nothing about the user).
+    /// Called only when a Buy button opens the link, so the log shows which button it was (one word, no ID).
+    static func buyURL(source: BuySource) -> URL {
+        Log.write("licence: buy link opened (source \(source.rawValue))")
+        return source.url(checkout: baseURL.appendingPathComponent("api/checkout"))
+    }
     static var lostKeyURL: URL { baseURL.appendingPathComponent("licence") }
     static var revokedURL: URL { baseURL.appendingPathComponent("api/revoked") }
     static let supportEmail = LicenceText.supportEmail
@@ -105,6 +110,8 @@ final class LicenceManager: ObservableObject {
         return false
     }
     var trialDaysUsed: Int { trial.days.count }
+    /// Today as a day string (`yyyy-MM-dd`), never earlier than the latest day seen (a clock turned back).
+    var today: String { trial.today(now: now(), calendar: calendar) }
     /// Today already counts as a trial day (a check ran today).
     var trialTodayCounted: Bool { trial.countsToday(now: now(), calendar: calendar) }
     /// The ID of the stored key when it verifies (also when it is revoked or expired), for the per-key notice.

@@ -45,6 +45,21 @@ struct DebugPane: View {
                 }
             }
 
+            SettingsGroupHeader("Free-mode reminders")
+            SettingsGroup {
+                SettingsRow("Free mode +1 day", subtitle: "Moves free-mode-since, the last reminder and the last check one day back") {
+                    button("+1 Day") { reminder("freeModeDay") }
+                }
+                SettingsDivider()
+                SettingsRow("Show due reminder now", subtitle: "As after a wake: the fallback reminder, when one is due") {
+                    button("Fallback") { reminder("fallback") }
+                }
+                SettingsDivider()
+                SettingsRow("Reset reminders", subtitle: "Free mode starts today, no reminder shown yet") {
+                    button("Reset") { reminder("resetReminders"); model.showToast(.info, "Reminders reset") }
+                }
+            }
+
             SettingsGroupHeader("Clock (licence only)")
             SettingsGroup {
                 SettingsRow("Jump to 23:59:50", subtitle: "With Last day set, watch the trial end at midnight") {
@@ -163,7 +178,8 @@ struct DebugPane: View {
         } else {
             lines.append(("Revoked list", "none"))
         }
-        lines.append(("Notices shown", "trial ended \(settings.trialEndNoticeShown ? "yes" : "no") · last day \(settings.lastDayNoticeShown ? "yes" : "no") · key \(settings.revokedNoticeShownKid ?? "none")"))
+        lines.append(("Notices shown", "trial ended \(settings.trialEndNoticeShown ? "yes" : "no") · 2 days \(settings.twoDaysNoticeShown ? "yes" : "no") · last day \(settings.lastDayNoticeShown ? "yes" : "no") · key \(settings.revokedNoticeShownKid ?? "none")"))
+        lines.append(("Reminders", "free since \(settings.freeModeSince ?? "unset") · \(settings.freeReminderStep)/3 shown · last \(settings.lastReminderDay ?? "never") · last check \(settings.lastCheckDay ?? "never") · \(settings.licenceRemindersOn ? "on" : "off")"))
         return SettingsGroup {
             VStack(alignment: .leading, spacing: 4) {
                 ForEach(lines, id: \.0) { k, v in
@@ -190,6 +206,10 @@ struct DebugPane: View {
 
     private func button(_ title: String, _ action: @escaping () -> Void) -> some View {
         Button(title, action: action).buttonStyle(.ds(.secondary, small: true))
+    }
+
+    private func reminder(_ action: String) {
+        NotificationCenter.default.post(name: AppDelegate.debugReminderAction, object: nil, userInfo: ["action": action])
     }
 
     private func withKey(_ body: @escaping @MainActor (DebugSigner.Key) -> Void) {
