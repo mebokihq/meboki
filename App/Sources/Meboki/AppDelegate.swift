@@ -672,6 +672,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         updateAutoCheck()
         appModesChanged()
         if new.isFull { noticeWindow?.close() }  // a key was activated while the notice was open
+        // A licence ends the free-mode reminder series; if the key is removed later, free mode starts again
+        // that day with all three steps (not straight at the last one).
+        if case .licensed = new, settings.freeModeSince != nil {
+            settings.resetFreeReminders()
+            Log.write("licence: free-mode reminders reset (licensed)")
+        }
         // A review in the other popup style (island or card) than the one now in effect ends, so the two UIs
         // never mix; the next check uses the new style.
         if let s = session, s.island != (settings.effectivePopupStyle == .island) {
@@ -814,8 +820,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     /// What is due is decided again on each try, so a toast that stopped being due never shows.
     private func showLicenceToastWhenIdle(attempt: Int = 0) {
         guard let due = dueLicenceToast() else {
-            reminderMistakes = nil
-            reminderFallbackArmed = false
+            // Onboarding in the way: keep a pending reminder for when it closes (it calls this path again).
+            if settings.onboardingDone && onboarding?.isVisible != true {
+                reminderMistakes = nil
+                reminderFallbackArmed = false
+            }
             return
         }
         let quiet = !isChecking && checkTask == nil && !popup.isVisible && !island.isVisible && !toasts.isVisible
@@ -828,7 +837,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             return
         }
         guard !licenceToastRetryPending else { return }
-        guard attempt < 300 else { reminderMistakes = nil; reminderFallbackArmed = false; return }
+        // After 10 minutes stop polling but keep what is pending: the end of the review, the next notice
+        // check or the next wake tries again.
+        guard attempt < 300 else { return }
         licenceToastRetryPending = true
         DispatchQueue.main.asyncAfter(deadline: .now() + 2) { [weak self] in
             guard let self else { return }

@@ -149,9 +149,14 @@ enum PanelGeometry {
     /// Centered just under the menu bar of the screen that holds the pointer.
     static func topCenter(for size: CGSize, margin: CGFloat = 12) -> CGPoint {
         let mouse = NSEvent.mouseLocation
-        let screen = NSScreen.screens.first { $0.frame.contains(mouse) } ?? NSScreen.main
+        // Inclusive: a pointer on the top edge (y == frame.maxY) still picks its own screen.
+        let screen = NSScreen.screens.first { NSMouseInRect(mouse, $0.frame, false) } ?? NSScreen.main
         let visible = screen?.visibleFrame ?? CGRect(x: 0, y: 0, width: 1440, height: 900)
-        return CGPoint(x: visible.midX - size.width / 2, y: visible.maxY - margin - size.height)
+        // With the menu bar hidden (auto-hide, full screen) the visible frame reaches the top edge; keep the
+        // toast below the camera housing on a notched screen.
+        var top = visible.maxY
+        if let screen { top = min(top, screen.frame.maxY - screen.safeAreaInsets.top) }
+        return CGPoint(x: visible.midX - size.width / 2, y: top - margin - size.height)
     }
 
     static func origin(for size: CGSize, field: CGRect?, gap: CGFloat, dx: CGFloat = 0, margin: CGFloat = 12) -> CGPoint {
