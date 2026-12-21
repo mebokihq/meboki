@@ -351,6 +351,23 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         store.objectWillChange.receive(on: DispatchQueue.main)
             .sink { [weak self] _ in self?.refreshStatus() }
             .store(in: &settingsObservers)
+        // Secure Input: whether text may be read while it's on, and a new look once it may be again.
+        SecureInputMonitor.shared.context = { [weak self] pid in
+            guard let self else { return (switchOn: false, usingCloud: false, category: nil) }
+            let id = NSRunningApplication(processIdentifier: pid)?.bundleIdentifier
+            return (switchOn: self.settings.ignoreStuckSecureInput, usingCloud: self.usingCloud,
+                    category: AppRules.category(of: id))
+        }
+        SecureInputMonitor.shared.onMaybeReadable = { [weak self] in
+            self?.focusTracker.refresh()
+            self?.resumeAutoCheck()
+        }
+        SecureInputMonitor.shared.start()
+        PopupKeys.applyKeysAllowed = { [weak self] in
+            guard SecureInputMonitor.shared.isOn else { return true }
+            self?.showApplyByClick()
+            return false
+        }
         popup.onApplyAll = { [weak self] in self?.applyAll() }
         popup.onApplyOne = { [weak self] in self?.applyCurrent() }
         popup.onIgnore = { [weak self] in self?.ignoreCurrent() }
@@ -1796,7 +1813,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
         let snap: FieldSnapshot
         do {
-            snap = try AX.snapshot(pid: front.processIdentifier)
+            snap = try AX.snapshot(pid: front.processIdentifier,
+                                   access: SecureInputMonitor.shared.access(pid: front.processIdentifier))
         } catch {
             showSnapshotError(error, appName: front.localizedName)
             return
@@ -2169,6 +2187,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         DispatchQueue.main.asyncAfter(deadline: .now() + delay, execute: work)
     }
 
+    /// A text change seen now came from scrolling. Never said while Secure Input is on: macOS hides key presses from
+    /// the watcher then, so typing would look like a scroll.
+    private func changedByScroll() -> Bool {
+        !SecureInputMonitor.shared.isOn && scrollChanges.isScrollChange(at: Date())
+    }
+
     /// Starts watching the field and the user's input for this session.
     private func watch(_ s: Session, observeField: Bool) {
         watcher?.stop()
@@ -2342,7 +2366,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         if applying, KeyGuard.shared.isOn, writing { Log.write("review: live sync ran inside a write (nested run loop)") }
         guard var s = session, s.live else { return false }
         // Secure input came on (a password field): read nothing more.
-        if IsSecureEventInputEnabled() {
+        if !SecureInputMonitor.shared.mayRead(s.snapshot.element, pid: s.snapshot.pid) {
             Log.write("review: secure input is on; underlines cleared")
             cancel()
             return true
@@ -2383,7 +2407,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         // Changed right after a scroll with no key pressed: the field keeps only the lines near the screen (Obsidian).
         // The surface learns it (`textFollowsScroll`: follow the text before every redraw), and the review is checked
         // again at once: the lines that stayed come from the sentence cache with their fixes in the right place.
-        let byScroll = scrollChanges.isScrollChange(at: Date())
+        let byScroll = changedByScroll()
         if byScroll, !s.snapshot.surface.textFollowsScroll {
             s.snapshot.surface.learnTextFollowsScroll()
             Log.write("review: the field's text follows the scroll (it holds only the lines near the screen); "
@@ -2561,7 +2585,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         // positions: the check (often all from the cache, so instant) must not draw before they settle. The redraw
         // waits for two measurements that agree, like the one after the scroll itself.
         let surface = s.snapshot.surface
-        if scrollChanges.isScrollChange(at: Date()), surface.settlesLate || surface.textFollowsScroll {
+        if changedByScroll(), surface.settlesLate || surface.textFollowsScroll {
             if relayout == nil { scheduleRelayout(after: 0.05, confirm: true) }
         } else if relayout == nil {
             // A pending redraw will draw the new list; refreshing now would cancel one that waits for positions to settle.
@@ -2585,7 +2609,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         guard moved else { return }
         // Still settling after a scroll (a field that reports positions late): redraw once they agree.
         let surface = s.snapshot.surface
-        if scrollChanges.isScrollChange(at: Date()), surface.settlesLate || surface.textFollowsScroll {
+        if changedByScroll(), surface.settlesLate || surface.textFollowsScroll {
             scheduleRelayout(after: 0.05, confirm: true)
         } else {
             refreshUnderlines()
@@ -2800,6 +2824,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     /// No live re-check until the last write.
     private func applyAll() {
         guard !applying else { Log.write("apply all: ignored, another apply is still running"); return }
+        // Esc couldn't stop it, and typing couldn't be held (`KeyGuard`).
+        guard !SecureInputMonitor.shared.isOn else { showApplyByClick(); return }
         applying = true
         defer { applying = false }
         // Carried by paragraph: the fixes that are still pending go in (never a silent no-op).
@@ -3350,7 +3376,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
               NSWorkspace.shared.frontmostApplication?.processIdentifier == t.pid,
               settings.autoCheckAllowed(NSRunningApplication(processIdentifier: t.pid)?.bundleIdentifier),
               autoMuted.map({ !$0.owns(t.element) }) ?? true,
-              !IsSecureEventInputEnabled() else { return false }
+              SecureInputMonitor.shared.mayRead(t.element, pid: t.pid) else { return false }
         return true
     }
 
@@ -3555,7 +3581,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         guard !edits.isEmpty else { return }
         // Read the field again with the hotkey's checks (secure input, secure field, focus): it must still be
         // this field, holding exactly the checked text.
-        guard let snap = try? AX.snapshot(pid: t.pid), t.surface.owns(snap.element), snap.text == update.text else {
+        guard let snap = try? AX.snapshot(pid: t.pid, access: SecureInputMonitor.shared.access(pid: t.pid)),
+              t.surface.owns(snap.element), snap.text == update.text else {
             return
         }
         if let app = NSRunningApplication(processIdentifier: t.pid), let id = app.bundleIdentifier {
@@ -3640,14 +3667,53 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
     }
 
+    /// While Secure Input is on macOS hides key presses from `KeyGuard`: a second ⏎ during a write could reach the app
+    /// and send a message. So fixes go in one at a time, by click. Always a toast: an island message would replace the
+    /// review.
+    private func showApplyByClick() {
+        toasts.show(ToastContent(kind: .info, title: String(localized: "Click to apply fixes one at a time."),
+                                 detail: String(localized: "Apply all and the apply keys are off while macOS password protection is on"),
+                                 duration: 6),
+                    field: nil, topCenter: true)
+    }
+
+    private func showSecureInputBlock(_ why: SecureInputRule.Block, appName: String?) {
+        // Secure input is system-wide, and some app (1Password is known for it) may have left it on. The app isn't
+        // named: macOS often reports the wrong one.
+        let title = String(localized: "macOS password protection is blocking Meboki.")
+        switch why {
+        case .off:
+            toast(.warning, title,
+                  detail: String(localized: "Try reopening 1Password, or allow checks in Settings"),
+                  actionTitle: String(localized: "Open Settings"),
+                  action: { [weak self] in
+                      self?.settingsWindow.model.scrollTarget = AppsPane.secureInputRow
+                      self?.showSettings(pane: .apps)
+                  }, near: nil, duration: 10)
+        case .cameOnHere:
+            toast(.warning, title, detail: String(localized: "Switch to another app and back to keep checking"),
+                  near: nil, duration: 8)
+        case .cloud:
+            toast(.warning, title, detail: String(localized: "To keep checking, choose a model that runs on this Mac"),
+                  near: nil, duration: 8)
+        case .app:
+            toast(.warning, title,
+                  detail: String(localized: "\(appName ?? String(localized: "This app")) isn't checked while it's on"),
+                  near: nil, duration: 8)
+        case .unconfirmedField:
+            toast(.warning, title, detail: String(localized: "This may be a password field, so Meboki doesn't read it"),
+                  near: nil, duration: 8)
+        }
+    }
+
     private func showSnapshotError(_ error: Error, appName: String?) {
         switch error as? AXError2 {
         case .notTrusted:
             showAccessibilityToast(near: nil)
         case .secureField:
             toast(.warning, String(localized: "Meboki doesn't read password fields."), near: nil)
-        case .secureInput:
-            toast(.warning, String(localized: "Meboki doesn't read password fields."), detail: String(localized: "Secure input is on"), near: nil)
+        case .secureInput(let why):
+            showSecureInputBlock(why, appName: appName)
         case .noFocusedField:
             toast(.info, String(localized: "No text field is focused."), detail: String(localized: "Click into a text field and try again"), near: nil)
         case .noText:

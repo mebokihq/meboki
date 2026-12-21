@@ -55,6 +55,11 @@ enum SettingsDemo {
 
         let model = SettingsModel(pane: pane, selectedModelID: Catalog.gemma4E4B.id, licence: licence)
         model.launchAtLogin = true
+        // `--secure-input`: Settings › Apps as opened from the "password protection" message, switch on.
+        if CommandLine.arguments.contains("--secure-input") {
+            settings.ignoreStuckSecureInput = true
+            model.scrollTarget = AppsPane.secureInputRow
+        }
         model.appleModel = AppleIntelligence.current()
         if CommandLine.arguments.contains("--use-apple") { settings.modelSource = .apple }
         let c = SettingsWindowController(model: model, settings: settings, store: store)

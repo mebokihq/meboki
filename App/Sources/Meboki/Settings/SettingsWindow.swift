@@ -165,6 +165,8 @@ final class SettingsModel: ObservableObject {
         didSet { if pane != .licence { buySource = nil } }
     }
     @Published var search = ""
+    /// A row the pane scrolls to when it opens (an `id` in the pane), then nil.
+    @Published var scrollTarget: String?
     @Published var recording = false
     /// What the recorder sets while `recording`: a popup key, or nil for the global hotkey.
     @Published var recordingTarget: PopupAction?
@@ -263,7 +265,7 @@ struct SettingsRootView: View {
                     .foregroundStyle(DS.text)
                     .padding(EdgeInsets(top: 20, leading: 26, bottom: 16, trailing: 26))
                     .accessibilityAddTraits(.isHeader)
-                ScrollView {
+                ScrollViewReader { proxy in ScrollView {
                     // Rows stop growing at `maxPaneWidth` in a wide window; the scroll view (and its
                     // scroller) still spans the whole content area.
                     pane
@@ -271,6 +273,14 @@ struct SettingsRootView: View {
                         .padding(EdgeInsets(top: 0, leading: 26, bottom: 24, trailing: 26))
                         .frame(maxWidth: .infinity, alignment: .leading)
                 }
+                // After the pane has laid out (it may have just been switched to).
+                .task(id: model.scrollTarget) {
+                    guard let target = model.scrollTarget else { return }
+                    try? await Task.sleep(for: .milliseconds(150))
+                    guard !Task.isCancelled else { return }
+                    proxy.scrollTo(target, anchor: .bottom)
+                    model.scrollTarget = nil
+                } }
             }
         }
     }

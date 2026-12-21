@@ -86,6 +86,9 @@ public enum AppRules {
     public static let passwords: Set<String> = [
         "com.1password.1password", "com.agilebits.onepassword7", "com.bitwarden.desktop", "org.keepassxc.keepassxc",
         "com.apple.keychainaccess", "com.apple.Passwords", "org.gpgtools.gpgkeychain",
+        // From the apps' Homebrew casks (2026-12-21), not read from an installed copy.
+        "com.lastpass.LastPass", "com.lastpass.lastpassmacdesktop", "com.nordsec.nordpass", "me.proton.pass.electron",
+        "in.sinew.Enpass-Desktop", "in.sinew.Enpass-Desktop.App", "com.keepersecurity.passwordmanager",
     ]
 
     /// Remote desktops and virtual machines: off.

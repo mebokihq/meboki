@@ -354,7 +354,7 @@ private struct AccessPage: View {
                 .padding(.bottom, 10)
             }
             SettingsFootnote(symbol: "lock.shield",
-                             text: "Meboki never reads password fields, or anything while secure input is on.")
+                             text: "Meboki never reads password fields. While macOS password protection is on it reads nothing, unless you allow it in Settings.")
                 .padding(.top, -12)
         }
     }

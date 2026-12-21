@@ -24,10 +24,10 @@ struct FieldAccess {
     let select: (NSRange, String) -> Bool
 }
 
-enum AXError2: Error, LocalizedError {
+enum AXError2: Error, LocalizedError, Equatable {
     /// `appHidesText`: the app draws its own text (Sublime Text, Zed, canvas apps) and its window has no text element
     /// at all, so nothing can be read. `noText`: a text field is focused but gives no text.
-    case notTrusted, noFocusedField, secureField, secureInput, noText, appHidesText, textChanged, writeFailed
+    case notTrusted, noFocusedField, secureField, secureInput(SecureInputRule.Block), noText, appHidesText, textChanged, writeFailed
     /// A canvas editor that shares its text only with braille support on (Google Docs, `MirrorSurface`).
     case brailleSupportOff
     /// A Monaco code editor (VS Code, Cursor, VSCodium, vscode.dev) that shares its text only with screen reader
@@ -283,6 +283,22 @@ enum AX {
         return subrole == (kAXSecureTextFieldSubrole as String) || role == "AXSecureTextField"
     }
 
+    private static let plainTextRoles: Set<String> = [
+        kAXTextAreaRole as String, kAXTextFieldRole as String, kAXComboBoxRole as String, "AXWebArea",
+    ]
+
+    /// `el` proves to be a text field that isn't a password field. Unlike `!isSecureField`, an answer the app didn't
+    /// give counts as no: with Secure Input bypassed nothing else guards a password field.
+    static func isConfirmedPlainText(_ el: AXUIElement) -> Bool {
+        guard let role = string(el, kAXRoleAttribute), plainTextRoles.contains(role) else { return false }
+        var v: CFTypeRef?
+        switch AXUIElementCopyAttributeValue(el, kAXSubroleAttribute as CFString, &v) {
+        case .success: return (v as? String).map { $0 != (kAXSecureTextFieldSubrole as String) } ?? false
+        case .noValue, .attributeUnsupported: return true
+        default: return false
+        }
+    }
+
     // MARK: App quirks
 
     private static let chromiumBundlePrefixes = [
@@ -334,13 +350,22 @@ enum AX {
         return nil
     }
 
-    static func snapshot(pid: pid_t) throws -> FieldSnapshot {
+    /// `access`: whether text may be read while Secure Input is on (`SecureInputMonitor`).
+    static func snapshot(pid: pid_t, access: SecureInputRule.Access) throws -> FieldSnapshot {
         guard isTrusted(prompt: false) else { throw AXError2.notTrusted }
         // Secure input is system-wide: some app (often a password field or a terminal's
         // "Secure Keyboard Entry") has it on. Don't read anything while it's on.
-        if IsSecureEventInputEnabled() { throw AXError2.secureInput }
+        // Only the focused element's role is looked at, to tell a password field from a flag another app left on.
+        if case .blocked(let why) = access {
+            throw focusedElement(pid: pid).map(isSecureField) == true ? AXError2.secureField : AXError2.secureInput(why)
+        }
+        // The user lets Meboki read past a flag another app left on: only what proves to be an ordinary text field.
+        func confirm(_ el: AXUIElement) throws {
+            if access == .bypassed, !isConfirmedPlainText(el) { throw AXError2.secureInput(.unconfirmedField) }
+        }
         guard var el = focusedElement(pid: pid) else { throw AXError2.noFocusedField }
         if isSecureField(el) { throw AXError2.secureField }
+        if !CanvasWake.isDormant(el) { try confirm(el) }
         // The focused field may be one paragraph of a bigger document: the surface decides what the text is.
         var surface = SurfaceResolver.surface(for: el, pid: pid)
         // A woken canvas (`DormantCanvasStrategy`) resolved the element focused after waking: look at that one.
@@ -349,6 +374,7 @@ enum AX {
             if isSecureField(el) { throw AXError2.secureField }
         }
         if surface.isSecure { throw AXError2.secureField }
+        try confirm(el)
         var text = surface.text()
         if text == nil, missingTextError(el) == .appHidesText {
             // Chromium and Electron build their tree only after `prepare`: the first read can see a bare window.
@@ -356,6 +382,7 @@ enum AX {
             if let again = focusedElement(pid: pid) {
                 el = again
                 if isSecureField(el) { throw AXError2.secureField }
+                try confirm(el)
                 surface = SurfaceResolver.surface(for: el, pid: pid)
                 if surface.isSecure { throw AXError2.secureField }
                 text = surface.text()

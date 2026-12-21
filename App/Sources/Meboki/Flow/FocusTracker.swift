@@ -1,6 +1,5 @@
 import AppKit
 import ApplicationServices
-import Carbon
 
 /// Follows the focused element of the frontmost app while checking as you type is on (Milestone B, PLAN.md §2
 /// "FocusTracker"), so a field gets checked after a typing pause without the hotkey.
@@ -70,6 +69,12 @@ final class FocusTracker {
         guard isRunning else { return }
         detach(report: true)
         follow(NSWorkspace.shared.frontmostApplication)
+    }
+
+    /// Looks at the tracked app's focus again: Secure Input may no longer block it.
+    func refresh() {
+        guard isRunning else { return }
+        focusChanged()
     }
 
     /// The tracked app's focused element is `el`, asked through the app element with the short timeout.
@@ -161,10 +166,14 @@ final class FocusTracker {
         let named = candidate.flatMap { el -> AXUIElement? in
             AXUIElementGetPid(el, &owner) == .success && owner == pid ? el : nil
         }
-        // Nothing is looked at while Secure Input is on (a password field somewhere), and a secure field is
+        // Nothing is looked at while Secure Input blocks reading (`SecureInputMonitor`), and a secure field is
         // never observed.
-        let focused = IsSecureEventInputEnabled() ? nil
-            : (named ?? focusedElement()).flatMap { AX.isSecureField($0) ? nil : $0 }
+        let access = SecureInputMonitor.shared.access(pid: pid)
+        var focused: AXUIElement?
+        if access == .open || access == .bypassed {
+            focused = (named ?? focusedElement()).flatMap { AX.isSecureField($0) ? nil : $0 }
+        }
+        if access == .bypassed, let el = focused, !CanvasWake.isDormant(el), !AX.isConfirmedPlainText(el) { focused = nil }
         if let focused, let element, CFEqual(focused, element) { return }
         // A canvas that hides its document until asked (Pages, `CanvasWake`): ask once, then look again. The app
         // posts no focus change when its text element appears.

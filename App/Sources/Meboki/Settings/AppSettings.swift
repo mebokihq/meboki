@@ -94,6 +94,7 @@ final class AppSettings: ObservableObject {
             ?? .default
         popupKeys = keys
         PopupKeyMap.current = keys
+        ignoreStuckSecureInput = defaults.bool(forKey: Key.ignoreStuckSecureInput)
         logEnabled = defaults.bool(forKey: Key.logEnabled)
         logSnippets = defaults.bool(forKey: Key.logSnippets)
         showInMenuBar = defaults.object(forKey: Key.showInMenuBar) as? Bool ?? true
@@ -149,6 +150,7 @@ final class AppSettings: ObservableObject {
         static let codeLearning = "codeLearning"
         static let hotkey = "hotkey"
         static let popupKeys = "popupKeys"
+        static let ignoreStuckSecureInput = "ignoreStuckSecureInput"
         /// Read by `Log.write` (any thread) and `ServerManager` straight from `UserDefaults.standard`.
         static let logEnabled = "logEnabled"
         /// Read by `Log.snippet` / `Log.pair` (any thread) straight from `UserDefaults.standard`.
@@ -268,6 +270,11 @@ final class AppSettings: ObservableObject {
             defaults.set(try? JSONEncoder().encode(popupKeys), forKey: Key.popupKeys)
             PopupKeyMap.current = popupKeys
         }
+    }
+
+    /// Keep checking when another app left macOS Secure Input on (Settings › Apps, `SecureInputRule`). Default off.
+    @Published var ignoreStuckSecureInput: Bool {
+        didSet { defaults.set(ignoreStuckSecureInput, forKey: Key.ignoreStuckSecureInput) }
     }
 
     /// Write the diagnostics logs at all (Settings › Privacy). Default off: nothing goes to

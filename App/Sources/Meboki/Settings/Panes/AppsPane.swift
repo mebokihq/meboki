@@ -14,6 +14,9 @@ struct AppsPane: View {
     /// The row whose locked segment was clicked (shows the "Needs a licence" popover).
     @State private var lockedPopover: String?
 
+    /// Scroll target of the "password protection" row (the message shown when it blocks a check opens it).
+    static let secureInputRow = "secureInputRow"
+
     private struct App: Identifiable {
         let id: String
         let name: String
@@ -84,7 +87,22 @@ struct AppsPane: View {
             }
             SettingsFootnote(symbol: "chevron.left.forwardslash.chevron.right",
                              text: "A field that looks like code (a script, JSON, a terminal session) isn't checked as you type in any app.")
-            SettingsFootnote(symbol: "lock", text: "Password fields and secure input are never read, in any app.")
+            SettingsGroupHeader("Password protection")
+            SettingsGroup {
+                SettingsRow("Keep checking when password protection is stuck",
+                            subtitle: "Some apps, such as 1Password, can leave macOS password protection on. Needs a model on this Mac. Fixes are applied one at a time, by click.") {
+                    SettingsSwitch(isOn: $settings.ignoreStuckSecureInput,
+                                   label: "Keep checking when password protection is stuck")
+                }
+            }
+            if settings.ignoreStuckSecureInput {
+                SettingsFootnote(symbol: "lock",
+                                 text: "Password fields are still never read. A field that doesn't tell macOS it holds a password could be.")
+            } else {
+                SettingsFootnote(symbol: "lock", text: "Password fields and secure input are never read, in any app.")
+            }
+            // Below the note, so opening Settings at the switch shows the note too.
+            Color.clear.frame(height: 1).id(Self.secureInputRow)
         }
         .task { installedSkipped = await Self.findInstalledSkippedApps() }
     }

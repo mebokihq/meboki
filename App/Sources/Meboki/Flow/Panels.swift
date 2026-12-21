@@ -211,6 +211,9 @@ final class PopupKeys {
     /// Receives the key-down and key-up events this handler doesn't use, instead of the popup window.
     var forward: ((NSEvent) -> Void)?
 
+    /// Whether a key may apply fixes now; says why when not. The key is swallowed either way.
+    static var applyKeysAllowed: (() -> Bool)?
+
     private var monitor: Any?
 
     /// Starts handling keys aimed at `window` (a window number).
@@ -245,6 +248,7 @@ final class PopupKeys {
     private func handle(key: Int, flags: NSEvent.ModifierFlags) -> Bool {
         let mods = Shortcut.carbonModifiers(flags.intersection(.deviceIndependentFlagsMask))
         guard let action = PopupKeyMap.current.action(keyCode: UInt32(key), modifiers: mods) else { return false }
+        if action == .applyAll || action == .applyOne, Self.applyKeysAllowed?() == false { return true }
         switch action {
         case .applyAll: onApplyAll?()
         case .applyOne: onApplyOne?()
