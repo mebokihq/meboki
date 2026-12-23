@@ -135,7 +135,9 @@ final class FocusTracker {
     private func focusedElement() -> AXUIElement? {
         guard let appElement, let v = AX.copy(appElement, kAXFocusedUIElementAttribute),
               CFGetTypeID(v) == AXUIElementGetTypeID() else { return nil }
-        return (v as! AXUIElement)
+        let el = v as! AXUIElement
+        guard let pid else { return el }
+        return WordWake.caret(under: el, pid: pid) ?? el
     }
 
     // MARK: Element
@@ -171,7 +173,8 @@ final class FocusTracker {
         let access = SecureInputMonitor.shared.access(pid: pid)
         var focused: AXUIElement?
         if access == .open || access == .bypassed {
-            focused = (named ?? focusedElement()).flatMap { AX.isSecureField($0) ? nil : $0 }
+            focused = (named ?? focusedElement()).map { WordWake.caret(under: $0, pid: pid) ?? $0 }
+                .flatMap { AX.isSecureField($0) ? nil : $0 }
         }
         if access == .bypassed, let el = focused, !CanvasWake.isDormant(el), !AX.isConfirmedPlainText(el) { focused = nil }
         if let focused, let element, CFEqual(focused, element) { return }
@@ -180,6 +183,13 @@ final class FocusTracker {
         if let focused, CanvasWake.nudge(focused, pid: pid) {
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) { [weak self] in self?.focusChanged() }
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { [weak self] in self?.focusChanged() }
+        }
+        // A Word document not exposed yet after a launch (`WordWake`): reading its pane wakes it. Word posts the
+        // focus change to the page itself about 2 s later; look again in case it doesn't.
+        if let focused, WordWake.nudge(focused, pid: pid) {
+            for delay in [1.0, 2.5, 4.0] {
+                DispatchQueue.main.asyncAfter(deadline: .now() + delay) { [weak self] in self?.focusChanged() }
+            }
         }
         // Left a text area for nothing, or for something that isn't one (a sheet's field: TextEdit's ⌘K link
         // sheet): look again until a text area has focus. TextEdit posts no focus change when the sheet closes and

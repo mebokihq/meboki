@@ -301,9 +301,12 @@ enum AX {
 
     // MARK: App quirks
 
+    /// Chromium browsers, and apps built on a Chromium web view that ignores `AXManualAccessibility`: new Teams
+    /// (Edge WebView2) answers -25205 and shows no web content (no focused element, so ⌃⌥G said no text field is
+    /// focused) until `AXEnhancedUserInterface` is set, which exposes the compose box at once (probed 2026-12-23).
     private static let chromiumBundlePrefixes = [
         "com.google.Chrome", "org.chromium", "com.brave.Browser", "com.microsoft.edgemac",
-        "company.thebrowser", "com.vivaldi", "com.operasoftware",
+        "company.thebrowser", "com.vivaldi", "com.operasoftware", "com.microsoft.teams2",
     ]
 
     /// Gecko apps (Firefox and its forks, Thunderbird).
@@ -341,7 +344,9 @@ enum AX {
     static func focusedElement(pid: pid_t) -> AXUIElement? {
         let app = AXUIElementCreateApplication(pid)
         if let v = copy(app, kAXFocusedUIElementAttribute), CFGetTypeID(v) == AXUIElementGetTypeID() {
-            return (v as! AXUIElement)
+            let el = v as! AXUIElement
+            // Word may report a pane while a table cell has the caret (`WordWake.caret`); nil for other apps.
+            return WordWake.caret(under: el, pid: pid) ?? el
         }
         let sys = AXUIElementCreateSystemWide()
         if let v = copy(sys, kAXFocusedUIElementAttribute), CFGetTypeID(v) == AXUIElementGetTypeID() {
@@ -365,11 +370,13 @@ enum AX {
         }
         guard var el = focusedElement(pid: pid) else { throw AXError2.noFocusedField }
         if isSecureField(el) { throw AXError2.secureField }
-        if !CanvasWake.isDormant(el) { try confirm(el) }
+        // A cold Word pane is confirmed once its page is found (`WordWake`), like a woken canvas.
+        if !CanvasWake.isDormant(el), !WordWake.isPane(el, pid: pid) { try confirm(el) }
         // The focused field may be one paragraph of a bigger document: the surface decides what the text is.
         var surface = SurfaceResolver.surface(for: el, pid: pid)
-        // A woken canvas (`DormantCanvasStrategy`) resolved the element focused after waking: look at that one.
-        if CanvasWake.isDormant(el), !CFEqual(surface.anchor, el) {
+        // A woken canvas (`DormantCanvasStrategy`) or Word document (`WordPagesStrategy`) resolved the element
+        // focused after waking: look at that one.
+        if CanvasWake.isDormant(el) || WordWake.isPane(el, pid: pid), !CFEqual(surface.anchor, el) {
             el = surface.anchor
             if isSecureField(el) { throw AXError2.secureField }
         }
