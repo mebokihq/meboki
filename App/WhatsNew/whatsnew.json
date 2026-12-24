@@ -1,5 +1,29 @@
 [
   {
+    "version": "1.0.14",
+    "date": "2026-12-23",
+    "highlights": [
+      {
+        "kind": "fixed",
+        "symbol": "doc.text",
+        "title": "Teams and Word work right after launch",
+        "body": "Right after Microsoft Teams or Word opened, Check text could say no text field was focused. Meboki now finds the field in Teams and in Word, including text in Word tables and templates. Applying fixes one by one in Word no longer ends the review."
+      },
+      {
+        "kind": "improved",
+        "symbol": "lock.open",
+        "title": "When password protection gets stuck",
+        "body": "Some apps, such as 1Password, can leave macOS password protection on after you leave them, and Meboki then stopped checking everywhere. Meboki now says so clearly. A new switch in Settings › Apps, Keep checking when password protection is stuck, lets it go on checking. While that's happening, Apply all is off to keep your key presses safe."
+      }
+    ],
+    "items": [
+      { "kind": "new", "text": "Settings › Licence now shows how many mistakes Meboki has fixed for you. Meboki counts them on this Mac only and keeps no text. You can reset the count in Settings › Privacy." },
+      { "kind": "new", "text": "Two days before the full trial ends, a short note tells you." },
+      { "kind": "improved", "text": "After the trial, Meboki shows at most three short reminders. You can turn them off in Settings › Licence › Licence reminders." },
+      { "kind": "fixed", "text": "Notes at the top of the screen now stay below the notch when the menu bar is hidden." }
+    ]
+  },
+  {
     "version": "1.0.13",
     "date": "2026-12-09",
     "highlights": [
