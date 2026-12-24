@@ -925,3 +925,20 @@
 "Reminders" = "Erinnerungen";
 "Licence reminders" = "Lizenz-Erinnerungen";
 "At most three short notes in the weeks after the trial" = "Höchstens drei kurze Hinweise in den Wochen nach der Testphase";
+
+/* Fix count (value count) */
+"2 days of the full trial left. Only days you check text count." = "Noch 2 Tage der vollen Testphase. Es zählen nur Tage, an denen du Text prüfst.";
+"Last day of the full trial. From tomorrow Meboki checks only on %@." = "Letzter Tag der Testphase. Ab morgen prüft Meboki nur noch mit %@.";
+"%@ mistakes fixed so far" = "%@ Fehler bisher korrigiert";
+"%@ mistakes fixed in your trial" = "%@ Fehler in deiner Testphase korrigiert";
+"Meboki has fixed %@ mistakes on this Mac" = "Meboki hat auf diesem Mac %@ Fehler korrigiert";
+"%@ spelling" = "%@ Rechtschreibung";
+"%@ grammar" = "%@ Grammatik";
+"%@ clarity" = "%@ Klarheit";
+"%@ punctuation" = "%@ Zeichensetzung";
+"%@ rewrites" = "%@ Umformulierungen";
+"Fix count" = "Korrekturzähler";
+"Meboki counts the fixes you apply, on this Mac only, to show you in Settings › Licence. No text is kept." = "Meboki zählt die Korrekturen, die du übernimmst, nur auf diesem Mac, um sie dir unter Einstellungen › Lizenz zu zeigen. Es wird kein Text gespeichert.";
+"Fix count reset" = "Korrekturzähler zurückgesetzt";
+"mistakes fixed in your trial" = "Fehler in deiner Testphase korrigiert";
+"Reset fix count" = "Zurücksetzen";

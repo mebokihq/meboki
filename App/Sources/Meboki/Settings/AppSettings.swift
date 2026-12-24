@@ -126,6 +126,8 @@ final class AppSettings: ObservableObject {
         lastReminderDay = defaults.string(forKey: Key.lastReminderDay)
         lastCheckDay = defaults.string(forKey: Key.lastCheckDay)
         licenceRemindersOn = defaults.object(forKey: Key.licenceRemindersOn) as? Bool ?? true
+        fixTally = defaults.string(forKey: Key.fixTally).flatMap(FixTally.init(json:)) ?? FixTally()
+        trialFixTally = defaults.string(forKey: Key.trialFixTally).flatMap(FixTally.init(json:))
     }
 
     enum Key {
@@ -176,6 +178,8 @@ final class AppSettings: ObservableObject {
         static let lastReminderDay = "lastReminderDay"
         static let lastCheckDay = "lastCheckDay"
         static let licenceRemindersOn = "licenceRemindersOn"
+        static let fixTally = "fixTally"
+        static let trialFixTally = "trialFixTally"
     }
 
     /// Default `.card`.
@@ -430,6 +434,24 @@ final class AppSettings: ObservableObject {
         didSet { defaults.set(licenceRemindersOn, forKey: Key.licenceRemindersOn) }
     }
 
+    /// Fixes the user applied, per category, since the count began (PLAN.md §6 "Value count"). Numbers only;
+    /// shown back to the user, never sent. Settings › Privacy › Fix count resets it.
+    @Published var fixTally: FixTally {
+        didSet { defaults.set(fixTally.json, forKey: Key.fixTally) }
+    }
+
+    /// A frozen copy of `fixTally` taken once, when free mode after the trial began: "N mistakes fixed in your
+    /// trial". Nil until then (and for users already past the trial when the count arrived).
+    @Published var trialFixTally: FixTally? {
+        didSet { defaults.set(trialFixTally?.json, forKey: Key.trialFixTally) }
+    }
+
+    /// Settings › Privacy › Fix count › Reset: both counts go.
+    func resetFixCount() {
+        fixTally = FixTally()
+        trialFixTally = nil
+    }
+
     /// The notice flags as one value, for `LicenceNotices` (Core).
     var noticeFlags: LicenceNoticeFlags {
         get { LicenceNoticeFlags(trialEndNoticeShown: trialEndNoticeShown, lastDayNoticeShown: lastDayNoticeShown,
@@ -454,6 +476,7 @@ final class AppSettings: ObservableObject {
         lastDayNoticeShown = false
         revokedNoticeShownKid = nil
         twoDaysNoticeShown = false
+        trialFixTally = nil
         resetFreeReminders()
     }
 

@@ -32,6 +32,16 @@ struct PrivacyPane: View {
                     Pill(verbatim: "meboki.com", kind: .neutral)
                 }
                 SettingsDivider()
+                SettingsRow("Fix count",
+                            subtitle: "Meboki counts the fixes you apply, on this Mac only, to show you in Settings › Licence. No text is kept.") {
+                    Button(String(localized: "Reset fix count", defaultValue: "Reset")) {
+                        settings.resetFixCount()
+                        model.showToast(.info, String(localized: "Fix count reset"))
+                    }
+                    .buttonStyle(.ds(.secondary, small: true))
+                    .disabled(settings.fixTally.isEmpty && (settings.trialFixTally?.isEmpty ?? true))
+                }
+                SettingsDivider()
                 if updates.isEnabled {
                     SettingsRow(UpdateText.privacyTitle,
                                 subtitle: UpdateText.privacyDetail(automaticChecks: updates.automaticChecks)) {

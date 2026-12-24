@@ -20,9 +20,12 @@ struct LicenceNoticeActions {
 struct TrialEndedView: View {
     let variant: LicenceNoticeVariant
     let hotkey: String
+    /// The trial's fix count; the stat band shows from `ValueCount.threshold` (PLAN.md §6 "Value count").
+    var tally: FixTally? = nil
     let actions: LicenceNoticeActions
 
     private var isTrial: Bool { variant == .trialEnded }
+    private var band: FixTally? { Self.showsBand(variant, tally) ? tally : nil }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -31,6 +34,7 @@ struct TrialEndedView: View {
                        title: isTrial ? String(localized: "Your trial has ended") : String(localized: "This licence is no longer valid"),
                        subtitle: subtitle)
             if isTrial {
+                if let band { statBand(band).padding(.bottom, 12) }
                 HStack(alignment: .top, spacing: 12) {
                     column(String(localized: "Still free"), symbol: "checkmark", tint: DS.ok, items: [
                         String(localized: "Check with \(hotkey)"), String(localized: "All models and your own API key"),
@@ -67,12 +71,42 @@ struct TrialEndedView: View {
             }
         }
         .padding(EdgeInsets(top: 48, leading: 36, bottom: 24, trailing: 36))
-        .frame(width: TrialEndedWindowController.width, height: Self.height(variant), alignment: .topLeading)
+        .frame(width: TrialEndedWindowController.width, height: Self.height(variant, tally: tally), alignment: .topLeading)
         .background(DS.window)
         .ignoresSafeArea()
     }
 
-    static func height(_ variant: LicenceNoticeVariant) -> CGFloat { variant == .trialEnded ? 400 : 244 }
+    static func height(_ variant: LicenceNoticeVariant, tally: FixTally? = nil) -> CGFloat {
+        guard variant == .trialEnded else { return 244 }
+        return showsBand(variant, tally) ? 400 + bandHeight + 12 : 400
+    }
+
+    private static let bandHeight: CGFloat = 62
+
+    private static func showsBand(_ variant: LicenceNoticeVariant, _ tally: FixTally?) -> Bool {
+        variant == .trialEnded && ValueCount.shows(tally)
+    }
+
+    /// "143 · mistakes fixed in your trial · 61 grammar · 52 spelling · 30 punctuation".
+    private func statBand(_ tally: FixTally) -> some View {
+        HStack(spacing: 14) {
+            Text(tally.total.formatted())
+                .font(.system(size: 30, weight: .bold, design: .rounded))
+                .monospacedDigit()
+                .foregroundStyle(LinearGradient(colors: [DS.brand2, DS.brand], startPoint: .leading, endPoint: .trailing))
+            VStack(alignment: .leading, spacing: 2) {
+                Text("mistakes fixed in your trial").font(DS.Font.bodySemibold).foregroundStyle(DS.text)
+                Text(ValueCountText.categories(tally)).font(DS.Font.link).foregroundStyle(DS.textSecondary)
+            }
+            Spacer(minLength: 0)
+        }
+        .padding(.horizontal, 16)
+        .frame(height: Self.bandHeight)
+        .background(RoundedRectangle(cornerRadius: DS.Radius.group, style: .continuous)
+            .fill(LinearGradient(colors: [DS.brand.opacity(0.12), DS.brand.opacity(0.05)],
+                                 startPoint: .topLeading, endPoint: .bottomTrailing)))
+        .accessibilityElement(children: .combine)
+    }
 
     private var subtitle: String {
         switch variant {
@@ -123,13 +157,15 @@ final class TrialEndedWindowController: NSObject, NSWindowDelegate {
     private var actions: LicenceNoticeActions
     private let variant: LicenceNoticeVariant
     private let hotkey: String
+    private let tally: FixTally?
     /// The window closed, however it closed.
     var onClose: (() -> Void)?
     private lazy var mainMenu = AppMenus.windowMenu(appName: "Meboki")
 
-    init(variant: LicenceNoticeVariant, hotkey: String, actions: LicenceNoticeActions) {
+    init(variant: LicenceNoticeVariant, hotkey: String, tally: FixTally? = nil, actions: LicenceNoticeActions) {
         self.variant = variant
         self.hotkey = hotkey
+        self.tally = tally
         self.actions = actions
         super.init()
         self.actions = LicenceNoticeActions(
@@ -156,10 +192,10 @@ final class TrialEndedWindowController: NSObject, NSWindowDelegate {
     func close() { window?.close() }
 
     private func makeWindow() -> NSWindow {
-        let view = TrialEndedView(variant: variant, hotkey: hotkey, actions: actions)
+        let view = TrialEndedView(variant: variant, hotkey: hotkey, tally: tally, actions: actions)
         let host = FirstClickHostingView(rootView: view)
         host.sizingOptions = []
-        let size = NSSize(width: Self.width, height: TrialEndedView.height(variant))
+        let size = NSSize(width: Self.width, height: TrialEndedView.height(variant, tally: tally))
         let w = NSWindow(contentRect: NSRect(origin: .zero, size: size),
                          styleMask: [.titled, .closable, .fullSizeContentView],
                          backing: .buffered, defer: false)

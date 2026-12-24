@@ -782,6 +782,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
                                                     today: licence.today) {
             settings.freeModeSince = start
             Log.write("licence: free mode after the trial since \(start)")
+            // The trial's fix count, frozen once (a key removed later starts free mode again, not a new trial).
+            if settings.trialFixTally == nil {
+                settings.trialFixTally = settings.fixTally
+                Log.write("licence: trial fix count \(settings.fixTally.total)")
+            }
         }
         guard noticeWindow?.isVisible != true, whatsNewWindow?.isVisible != true else { return }
         let busy = !settings.onboardingDone || onboarding?.isVisible == true
@@ -804,6 +809,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         Log.write("licence: notice shown (\(variant))")
         let w = TrialEndedWindowController(
             variant: variant, hotkey: settings.hotkey.display,
+            tally: variant == .trialEnded ? settings.trialFixTally ?? settings.fixTally : nil,
             actions: LicenceNoticeActions(
                 buy: { NSWorkspace.shared.open(LicenceManager.buyURL(source: .trialEnded)) },
                 enterKey: { [weak self] in self?.showLicence() },
@@ -873,7 +879,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         reminderMistakes = nil
         reminderFallbackArmed = false
         Log.write("licence: \(due.logName) shown")
-        let text = due.text(hotkey: settings.hotkey.display)
+        let text = due.text(hotkey: settings.hotkey.display, tally: settings.fixTally, trialTally: settings.trialFixTally)
         let source = due.buySource
         toast(.info, text.title, detail: text.detail, symbol: text.symbol, actionTitle: text.actionTitle,
               action: { [weak self] in self?.showLicence(source: source) }, near: nil, topCenter: true,
@@ -964,6 +970,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
                                 ("Free Mode +1 Day", #selector(debugFreeModeDay)),
                                 ("Reset Reminders", #selector(debugResetReminders)),
                                 ("Show Due Reminder Now (Fallback)", #selector(debugReminderFallback)),
+                                ("Add 50 Fixes", #selector(debugAddFixes)),
+                                ("Reset Fix Count", #selector(debugResetFixCount)),
                                 ("Remove Licence", #selector(debugRemoveLicence)),
                                 ("Fetch Revoked List Now", #selector(debugFetchRevoked))] {
             let item = NSMenuItem(title: title, action: action, keyEquivalent: "")
@@ -979,6 +987,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private func refreshLicenceStatusItem() {
         licenceStatusItem.title = LicenceManager.describe(licence.entitlement) + " · \(licence.trialDaysUsed) day(s) used"
             + (settings.freeModeSince.map { " · free since \($0), reminders \(settings.freeReminderStep)/3" } ?? "")
+            + " · fixes \(settings.fixTally.total)" + (settings.trialFixTally.map { " (trial \($0.total))" } ?? "")
     }
 
     @objc private func debugAddTrialDay() { licence.debugAddTrialDay(); refreshLicenceStatusItem() }
@@ -998,6 +1007,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         refreshLicenceStatusItem()
         Log.write("licence: debug free mode +1 day (since \(settings.freeModeSince ?? "unset"))")
     }
+    /// 50 fixes split like real use (grammar, spelling, punctuation, clarity), for the count's copy.
+    @objc private func debugAddFixes() {
+        settings.fixTally = settings.fixTally.adding(Array(repeating: .grammar, count: 21) + Array(repeating: .spelling, count: 18)
+                                                     + Array(repeating: .punctuation, count: 9) + Array(repeating: .clarity, count: 2))
+        Log.write("licence: debug fix count \(settings.fixTally.total)")
+        refreshLicenceStatusItem()
+    }
+    @objc private func debugResetFixCount() { settings.resetFixCount(); refreshLicenceStatusItem() }
     @objc private func debugResetReminders() { settings.resetFreeReminders(); showDueLicenceNotices(); refreshLicenceStatusItem() }
     /// As after a wake: the fallback reminder shows when it is due.
     @objc private func debugReminderFallback() {
@@ -3141,7 +3158,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private func write(_ index: Int, in s: inout Session) -> Bool {
         let e = s.list.fixes[index].edit
         guard writeEdit(e, in: &s) else { return false }
-        s.list.applyOne(at: index)
+        let category = s.list.fixes[index].category
+        if s.list.applyOne(at: index) != nil { countApplied([category]) }
         afterWrite(e, in: &s, recheck: true)
         return true
     }
@@ -3158,9 +3176,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             if leftUntouched { leftUntouched = false; return .skipped }
             return .failed
         }
-        s.list.applyGroup(g)
+        let categories = g.indices.filter { s.list.fixes.indices.contains($0) }.map { s.list.fixes[$0].category }
+        if s.list.applyGroup(g) != nil { countApplied(categories) }
         afterWrite(e, in: &s, recheck: false)
         return .written
+    }
+
+    /// Adds fixes that went into the field to the fix count (PLAN.md §6 "Value count"): their categories only.
+    private func countApplied(_ categories: [FixCategory]) {
+        guard !categories.isEmpty else { return }
+        settings.fixTally = settings.fixTally.adding(categories)
     }
 
     /// Set by `writeEdit` when it didn't end the session because the failed write left the field untouched.

@@ -60,7 +60,7 @@ struct LicencePane: View {
 
     /// Padding 18, radius 16, a tinted gradient and a 52 pt badge (like the Privacy hero).
     private func card<Extra: View>(symbol: String, badge: [Color], tint: Color, title: String, line: String,
-                                   @ViewBuilder extra: () -> Extra) -> some View {
+                                   count: String? = nil, @ViewBuilder extra: () -> Extra) -> some View {
         HStack(spacing: 16) {
             Circle()
                 .fill(LinearGradient(colors: badge, startPoint: .topLeading, endPoint: .bottomTrailing))
@@ -75,6 +75,15 @@ struct LicencePane: View {
                     .font(DS.Font.link)
                     .foregroundStyle(DS.textSecondary)
                     .fixedSize(horizontal: false, vertical: true)
+                if let count {
+                    HStack(spacing: 6) {
+                        Image(systemName: "checkmark.circle").font(.system(size: 12, weight: .semibold))
+                        Text(count)
+                    }
+                    .font(DS.Font.link.weight(.semibold))
+                    .foregroundStyle(DS.text)
+                    .padding(.top, 2)
+                }
             }
             Spacer(minLength: 0)
         }
@@ -97,7 +106,8 @@ struct LicencePane: View {
             line = n == 1 ? String(localized: "\(n) day left · only days you check text count")
                 : String(localized: "\(n) days left · only days you check text count")
         }
-        return card(symbol: "sparkles", badge: [DS.brand2, DS.brand], tint: DS.brand, title: String(localized: "Full trial"), line: line) {
+        return card(symbol: "sparkles", badge: [DS.brand2, DS.brand], tint: DS.brand, title: String(localized: "Full trial"), line: line,
+                    count: ValueCount.shows(settings.fixTally) ? ValueCountText.fixedSoFar(settings.fixTally.total) : nil) {
             TrialMeter(used: used)
         }
     }
@@ -111,7 +121,9 @@ struct LicencePane: View {
                     badge: bad ? [Color(nsColor: .hex(0xFF8A80)), DS.catSpelling]
                                : [Color(nsColor: .hex(0xA3A3AB)), Color(nsColor: .hex(0x636366))],
                     tint: bad ? DS.catSpelling : DS.textSecondary,
-                    title: String(localized: "Free mode"), line: line) {
+                    title: String(localized: "Free mode"), line: line,
+                    count: reason == .trialEnded && ValueCount.shows(settings.trialFixTally)
+                        ? ValueCountText.fixedInTrial(settings.trialFixTally?.total ?? 0) : nil) {
             EmptyView()
         }
     }
@@ -123,7 +135,8 @@ struct LicencePane: View {
         if let exp = info.expires { line += String(localized: " · valid until \(Self.format(exp))") }
         if info.sandbox { line += String(localized: " · test purchase, works only in development builds") }
         return card(symbol: "checkmark.seal.fill", badge: [Color(nsColor: .hex(0x5EE08A)), DS.ok], tint: DS.ok,
-                    title: String(localized: "Licensed to \(info.email)"), line: line) { EmptyView() }
+                    title: String(localized: "Licensed to \(info.email)"), line: line,
+                    count: ValueCount.shows(settings.fixTally) ? ValueCountText.fixedOnThisMac(settings.fixTally.total) : nil) { EmptyView() }
     }
 
     private static func format(_ date: Date) -> String {

@@ -68,14 +68,14 @@ enum DemoSnapshot {
     }
 }
 
-/// DEBUG `--trial-ended-demo [--revoked|--expired] [--dark]`: the notice window, shown without activating.
+/// DEBUG `--trial-ended-demo [--revoked|--expired] [--fixes <n>] [--dark]`: the notice window, shown without activating.
 @MainActor
 enum TrialEndedDemo {
     private static var controller: TrialEndedWindowController?
 
-    static func show(variant: LicenceNoticeVariant, dark: Bool) {
+    static func show(variant: LicenceNoticeVariant, dark: Bool, tally: FixTally? = nil) {
         NSApp.appearance = NSAppearance(named: dark ? .darkAqua : .aqua)
-        let c = TrialEndedWindowController(variant: variant, hotkey: "⌃⌥G", actions: LicenceNoticeActions())
+        let c = TrialEndedWindowController(variant: variant, hotkey: "⌃⌥G", tally: tally, actions: LicenceNoticeActions())
         controller = c
         let before = NSWorkspace.shared.frontmostApplication?.bundleIdentifier ?? "?"
         c.show()

@@ -37,11 +37,11 @@ MainActor.assumeIsolated {
         app.run()
         return
     }
-    // `.build/debug/Meboki --trial-ended-demo [--revoked|--expired] [--dark]`: the licence notice window.
+    // `.build/debug/Meboki --trial-ended-demo [--revoked|--expired] [--fixes <n>] [--dark]`: the licence notice window.
     if CommandLine.arguments.contains("--trial-ended-demo") {
         let args = CommandLine.arguments
         TrialEndedDemo.show(variant: args.contains("--revoked") ? .revoked : args.contains("--expired") ? .expired : .trialEnded,
-                            dark: args.contains("--dark"))
+                            dark: args.contains("--dark"), tally: DemoFixes.tally(args))
         app.run()
         return
     }

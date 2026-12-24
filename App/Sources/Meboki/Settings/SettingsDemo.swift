@@ -17,6 +17,10 @@ enum SettingsDemo {
         let defaults = UserDefaults(suiteName: suite)!
         defaults.removePersistentDomain(forName: suite)
         let settings = AppSettings(defaults: defaults)
+        if let tally = DemoFixes.tally(CommandLine.arguments) {
+            settings.fixTally = tally
+            settings.trialFixTally = tally
+        }
         settings.popupStyle = bubble ? .bubble : .card
         // `--tone vivid|eased|muted|dusty` (raw values: current, eased, muted, dusty).
         if let i = CommandLine.arguments.firstIndex(of: "--tone"), i + 1 < CommandLine.arguments.count {

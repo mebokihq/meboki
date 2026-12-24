@@ -60,6 +60,25 @@ struct DebugPane: View {
                 }
             }
 
+            SettingsGroupHeader("Fix count")
+            SettingsGroup {
+                SettingsRow("Add 50 fixes", subtitle: "Grammar, spelling, punctuation and clarity, like real use") {
+                    button("+50") {
+                        settings.fixTally = settings.fixTally.adding(Array(repeating: .grammar, count: 21)
+                            + Array(repeating: .spelling, count: 18) + Array(repeating: .punctuation, count: 9)
+                            + Array(repeating: .clarity, count: 2))
+                    }
+                }
+                SettingsDivider()
+                SettingsRow("Freeze the trial count now", subtitle: "Copies the count to the trial count, as when free mode starts") {
+                    button("Freeze") { settings.trialFixTally = settings.fixTally }
+                }
+                SettingsDivider()
+                SettingsRow("Reset fix count", subtitle: "Both counts go, as Privacy › Fix count › Reset") {
+                    button("Reset") { settings.resetFixCount() }
+                }
+            }
+
             SettingsGroupHeader("Clock (licence only)")
             SettingsGroup {
                 SettingsRow("Jump to 23:59:50", subtitle: "With Last day set, watch the trial end at midnight") {
@@ -179,6 +198,7 @@ struct DebugPane: View {
             lines.append(("Revoked list", "none"))
         }
         lines.append(("Notices shown", "trial ended \(settings.trialEndNoticeShown ? "yes" : "no") · 2 days \(settings.twoDaysNoticeShown ? "yes" : "no") · last day \(settings.lastDayNoticeShown ? "yes" : "no") · key \(settings.revokedNoticeShownKid ?? "none")"))
+        lines.append(("Fix count", "\(settings.fixTally.total) (\(settings.fixTally.json)) · trial \(settings.trialFixTally.map { "\($0.total)" } ?? "not frozen")"))
         lines.append(("Reminders", "free since \(settings.freeModeSince ?? "unset") · \(settings.freeReminderStep)/3 shown · last \(settings.lastReminderDay ?? "never") · last check \(settings.lastCheckDay ?? "never") · \(settings.licenceRemindersOn ? "on" : "off")"))
         return SettingsGroup {
             VStack(alignment: .leading, spacing: 4) {
