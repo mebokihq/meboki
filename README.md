@@ -22,7 +22,7 @@
 
 - **Works in any app:** native text fields, Safari, Chrome and web editors such as Gmail, Notion, Slack, x.com and Obsidian.
 - **Runs on your Mac:** Gemma 4 through a bundled [llama.cpp](https://github.com/ggml-org/llama.cpp) server. Works offline after the model download.
-- **Apple Intelligence, no download:** on macOS 26 with Apple Intelligence on, Apple's on-device model can check your text right away. It fixed 39 of 45 test mistakes; Gemma 4 is more accurate (43 to 45).
+- **Apple Intelligence, no download:** on macOS 26 or later with Apple Intelligence on, Apple's on-device model can check your text right away. It fixed 39 of 45 test mistakes on macOS 27; Gemma 4 is more accurate (43 to 45).
 - **Checks as you type,** or on demand with **⌃⌥G**.
 - **Wavy underlines** by kind of mistake. Return applies every fix, Shift-Return applies one, and ⌘Z in your app undoes it.
 - **Three popup styles:** glass card, anchored bubble, island under the menu bar.
