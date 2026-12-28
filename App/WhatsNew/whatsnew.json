@@ -1,5 +1,14 @@
 [
   {
+    "version": "1.0.15",
+    "date": "2026-12-28",
+    "items": [
+      { "kind": "fixed", "text": "In Google Docs, underlines could appear away from their words." },
+      { "kind": "fixed", "text": "In Google Docs lists, applying a fix could remove the number or letter." },
+      { "kind": "improved", "text": "Underlines now show when the cursor is on an empty line in a Google Docs list." }
+    ]
+  },
+  {
     "version": "1.0.14",
     "date": "2026-12-24",
     "highlights": [
