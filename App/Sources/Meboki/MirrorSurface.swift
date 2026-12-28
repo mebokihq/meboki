@@ -47,28 +47,34 @@ final class MirrorSurface: TextSurface {
     /// write. One UTF-16 unit for another, so offsets don't move.
     static func normalize(_ t: String) -> String { t.replacingOccurrences(of: "\u{00A0}", with: " ") }
 
-    func text() -> String? {
+    /// The field's text without its list labels: Chrome puts them into the copy's value ("1. ", "a)"), though the
+    /// document has no such characters. A model that drops one, written back, would delete the list formatting.
+    func text() -> String? { read().map { Self.normalize($0.text) } }
+
+    /// The field's value now, with its list labels lined up. `real` is the value as the app reports it (what the
+    /// `AX` helpers compare with the app's leaves and selection); every range goes through `toReal` before it
+    /// reaches one of them.
+    private func read() -> HiddenRuns? {
         guard let t = AX.text(element), !Self.isPlaceholder(t) else { return nil }
-        return Self.normalize(t)
+        return parts.withoutLabels(of: element, value: t)
     }
 
-    /// The field's own value behind `text` (a read of `text()`): what the `AX` helpers compare with the app's
-    /// leaves and selection. Nil when the field changed since.
-    private func raw(_ text: String) -> String? {
-        guard let t = AX.text(element), Self.normalize(t) == text else { return nil }
-        return t
+    /// The value behind `text` (a read of `text()`). Nil when the field changed since.
+    private func value(_ text: String) -> HiddenRuns? {
+        guard let v = read(), Self.normalize(v.text) == text else { return nil }
+        return v
     }
 
     var unreadableError: AXError2? { isPlaceholder ? .brailleSupportOff : nil }
 
     /// Through text markers: the field's `AXSelectedTextRange` falls behind its value at every paragraph break.
     func selection() -> NSRange? {
-        guard let t = AX.text(element), !Self.isPlaceholder(t) else { return nil }
-        return AX.leafSelection(element, text: t)
+        guard let v = read() else { return nil }
+        return AX.leafSelection(element, text: v.real).flatMap(v.toText)
     }
     func select(_ range: NSRange, in text: String) -> Bool {
-        guard let raw = raw(text) else { return false }
-        return AX.select(element, range, in: raw)
+        guard let v = value(text), let real = v.toReal(range) else { return false }
+        return AX.select(element, real, in: v.real)
     }
 
     func bounds(_ range: NSRange, text: String) -> CGRect? {
@@ -77,8 +83,8 @@ final class MirrorSurface: TextSurface {
     }
 
     func lineRects(_ range: NSRange, in text: String) -> [CGRect]? {
-        guard let g = geometry(text: text), let raw = raw(text),
-              let mirror = AX.lineRects(element, range: range, in: raw) else { return nil }
+        guard let g = geometry(text: text), let v = value(text), let real = v.toReal(range),
+              let mirror = AX.lineRects(element, range: real, in: v.real) else { return nil }
         let rects = mirror.compactMap(g.screenRect)
         return rects.isEmpty ? nil : rects
     }
@@ -87,8 +93,15 @@ final class MirrorSurface: TextSurface {
     /// this instant: that needs the caret on screen, and a selection or a scroll hides it for a moment; the automatic
     /// check turned itself off for the field after such moments (2026-11-22). The review waits for the caret instead.
     func hasTextBounds(text: String, visible: NSRange?) -> Bool {
-        guard parts.editorFrame() != nil, parts.zoom() != nil, let raw = raw(text) else { return false }
-        return AX.hasTextBounds(element, text: raw)
+        guard parts.editorFrame() != nil, parts.zoom() != nil, let v = value(text) else { return false }
+        // Asked for the text alone: a label's characters ("a. ") have no bounds.
+        let letters = v.text as NSString
+        let first = letters.rangeOfCharacter(from: .letters)
+        let last = letters.rangeOfCharacter(from: .letters, options: .backwards)
+        guard first.location != NSNotFound,
+              let visible = v.toReal(NSRange(location: first.location, length: NSMaxRange(last) - first.location))
+        else { return false }
+        return AX.hasTextBounds(element, text: v.real, visible: visible)
     }
 
     /// Nil: the copy holds only text near the caret.
@@ -104,8 +117,8 @@ final class MirrorSurface: TextSurface {
     func frame() -> CGRect? { parts.editorFrame() }
 
     func isOneTextRun(_ range: NSRange, text: String) -> Bool {
-        guard let raw = raw(text) else { return false }
-        return AX.isOneTextRun(element, range, text: raw)
+        guard let v = value(text), v.writable(range), let real = v.toReal(range) else { return false }
+        return AX.isOneTextRun(element, real, text: v.real)
     }
 
     /// Writes only while the field still holds exactly `expected`: the copy is replaced by another stretch of the
@@ -113,12 +126,19 @@ final class MirrorSurface: TextSurface {
     func replace(pid: pid_t, range: NSRange, original: String, replacement: String, expected: String,
                  pasteOnly: Bool, beforeKeystroke: () -> Void) -> Bool {
         lastWriteLeftFieldUntouched = false
-        guard text() == expected else {
+        guard let v = read(), Self.normalize(v.text) == expected, let real = v.toReal(range) else {
             Log.write("edit @\(range.location)+\(range.length) \(Log.pair(original, replacement)): "
                       + "the document text around the caret changed since the check; not written")
             return false
         }
-        if AX.replace(in: element, pid: pid, range: range, original: original, replacement: replacement,
+        // The model never sees a label, so no fix should reach over one; a paste there would delete it.
+        guard v.writable(range) else {
+            Log.write("edit @\(range.location)+\(range.length) \(Log.pair(original, replacement)): "
+                      + "touches a list label; not written")
+            lastWriteLeftFieldUntouched = true
+            return false
+        }
+        if AX.replace(in: element, pid: pid, range: real, original: original, replacement: replacement,
                       pasteOnly: true, beforeKeystroke: beforeKeystroke, normalize: Self.normalize,
                       onUntouched: { [self] in lastWriteLeftFieldUntouched = true }) {
             return true
@@ -217,7 +237,8 @@ final class MirrorSurface: TextSurface {
     private func makeGeometry(text: String) -> MirrorGeometry? {
         guard let editor = parts.editorFrame(), let scale = parts.zoom(),
               let mirrorWidth = AX.frame(element)?.width, mirrorWidth > 1 else { return nil }
-        guard let raw = raw(text) else { return nil }
+        guard let value = value(text) else { return nil }
+        let raw = value.real
         let ns = raw as NSString
         let pages = parts.pageFrames()
         let key = MirrorLayoutKey(pages: pages, editor: editor, scale: scale,
@@ -225,7 +246,7 @@ final class MirrorSurface: TextSurface {
                                                                     text: raw) : nil,
                                   firstParagraph: MirrorLayoutKey.firstParagraph(of: raw))
         guard let caret = parts.caretFrame(), MirrorGeometry.isVisibleCaret(caret),
-              let (mirrorCaret, measured) = mirrorCaretPoint(raw: raw) else {
+              let (mirrorCaret, measured) = mirrorCaretPoint(value) else {
             // No caret on screen (a selection hides it, or it scrolled away): the last anchor, if nothing moved.
             // Kept by the editor page, so a new check (⌃⌥G after Esc ended the automatic review) finds it too.
             if let last = parts.lastAnchor, last.key == key { return last.geometry }
@@ -250,12 +271,13 @@ final class MirrorSurface: TextSurface {
     /// marker, not by offset: an offset at a paragraph break is both the end of one paragraph and the start of the
     /// next, and the caret at the end of a line was placed on the next line (2026-11-22).
     /// `measured`: false when the caret sits on an empty line and its point was worked out from the text around it.
-    private func mirrorCaretPoint(raw: String) -> (point: CGPoint, measured: Bool)? {
+    private func mirrorCaretPoint(_ value: HiddenRuns) -> (point: CGPoint, measured: Bool)? {
         guard let sel = AX.copy(element, "AXSelectedTextMarkerRange"),
               CFGetTypeID(sel) == AXTextMarkerRangeGetTypeID() else { return nil }
         let range = sel as! AXTextMarkerRange
         let start = AXTextMarkerRangeCopyStartMarker(range)
         guard CFEqual(start, AXTextMarkerRangeCopyEndMarker(range)) else { return nil }
+        var paragraphX: CGFloat?
         if let v = AX.param(element, kAXBoundsForTextMarkerRangeParameterizedAttribute, range),
            CFGetTypeID(v) == AXValueGetTypeID() {
             var r = CGRect.zero
@@ -263,16 +285,19 @@ final class MirrorSurface: TextSurface {
                let c = AX.cocoa(r) {
                 return (CGPoint(x: c.minX, y: c.midY), true)
             }
+            if r.width >= 4, r.minX.isFinite { paragraphX = r.minX }
         }
-        return emptyLineCaretPoint(start, raw: raw).map { ($0, false) }
+        return (emptyLineCaretPoint(start, raw: value.real, paragraphX: paragraphX)
+                ?? emptyLineCaretPointInLists(start, value, paragraphX: paragraphX)).map { ($0, false) }
     }
 
     /// The caret's point in the copy when it sits in an empty paragraph: Chrome answers its bounds with the
     /// paragraph's clipped box (2400 × 1 pt, 2026-11-23), so the point comes from the text lines around it
     /// (`MirrorGeometry.emptyLineCaret`). The paragraph is the copy's child that holds the caret marker; every
     /// child is one line-starting paragraph (an empty one holds a lone "\n"), and their strings must add up to the
-    /// copy's value, else nil.
-    private func emptyLineCaretPoint(_ marker: AXTextMarker, raw: String) -> CGPoint? {
+    /// copy's value, else nil. `paragraphX`: the left edge of the empty paragraph's box, which is right even though
+    /// its height isn't: an indented empty line starts at its own indent, not its neighbour's (2026-12-28).
+    private func emptyLineCaretPoint(_ marker: AXTextMarker, raw: String, paragraphX: CGFloat?) -> CGPoint? {
         guard let u = AX.param(element, "AXUIElementForTextMarker", marker), CFGetTypeID(u) == AXUIElementGetTypeID(),
               let kids = AX.copy(element, kAXChildrenAttribute) as? [AXUIElement],
               let index = kids.firstIndex(where: { CFEqual($0, u as! AXUIElement) }) else { return nil }
@@ -299,7 +324,7 @@ final class MirrorSurface: TextSurface {
         let below = (index + 1..<paragraphs.count).first { !blank[$0] }
         let aboveRect = above.flatMap { edge($0, last: true) }
         let belowRect = below.flatMap { edge($0, last: false) }
-        guard let lineStartX = (belowRect ?? above.flatMap { edge($0, last: false) })?.minX else { return nil }
+        guard let lineStartX = paragraphX ?? (belowRect ?? above.flatMap { edge($0, last: false) })?.minX else { return nil }
 
         // Text on one side only: the line height from that side's next text paragraph, or its own wrapped lines.
         var pitch: CGFloat?
@@ -320,6 +345,75 @@ final class MirrorSurface: TextSurface {
             above: zip(above, aboveRect).map { .init(rect: $0.1, steps: index - $0.0) },
             below: zip(below, belowRect).map { .init(rect: $0.1, steps: $0.0 - index) },
             pitch: pitch)
+    }
+
+    /// The caret's point in an empty paragraph of a copy whose children aren't all single paragraphs: lists nest
+    /// theirs (`AXList` in `AXList`), and two paragraphs with text have a "\n" between them that no child holds
+    /// (2026-12-28). Used when `emptyLineCaretPoint` finds nothing. Labels are left out: they have no bounds.
+    private func emptyLineCaretPointInLists(_ marker: AXTextMarker, _ value: HiddenRuns,
+                                            paragraphX: CGFloat?) -> CGPoint? {
+        let paragraphs = parts.paragraphs(of: element)
+        guard let u = AX.param(element, "AXUIElementForTextMarker", marker), CFGetTypeID(u) == AXUIElementGetTypeID(),
+              let index = paragraphs.firstIndex(where: { CFEqual($0.element, u as! AXUIElement) }) else { return nil }
+        var strings: [String] = []
+        for p in paragraphs {
+            guard let r = AX.param(element, "AXTextMarkerRangeForUIElement", p.element),
+                  CFGetTypeID(r) == AXTextMarkerRangeGetTypeID(),
+                  let s = AX.param(element, "AXStringForTextMarkerRange", r) as? String else { return nil }
+            strings.append(s)
+        }
+        guard let ranges = HiddenRuns.paragraphRanges(strings, in: value.real) else { return nil }
+        let ns = value.real as NSString
+        let contents = ranges.map(value.content(of:))
+        let blank = contents.map { Self.isBlank(ns.substring(with: $0)) }
+        guard blank[index] else { return nil }
+
+        /// The rect of the first (or last) character of paragraph `i` that has one.
+        func edge(_ i: Int, last: Bool) -> CGRect? {
+            let p = contents[i]
+            var tries = 0
+            var at = last ? NSMaxRange(p) - 1 : p.location
+            while at >= p.location, at < NSMaxRange(p), tries < 6 {
+                let c = ns.rangeOfComposedCharacterSequence(at: at)
+                at = last ? c.location - 1 : NSMaxRange(c)
+                if Self.isBlank(ns.substring(with: c)) { continue }
+                tries += 1
+                if let r = AX.bounds(element, c, text: value.real) { return r }
+            }
+            return nil
+        }
+        func sameList(_ a: Int, _ b: Int) -> Bool {
+            guard let x = paragraphs[a].list, let y = paragraphs[b].list else { return false }
+            return CFEqual(x, y)
+        }
+        func pitch(_ upper: Int, _ lower: Int) -> CGFloat? {
+            guard let u = edge(upper, last: true), let l = edge(lower, last: false) else { return nil }
+            return MirrorGeometry.pitch(upper: u, lower: l, steps: lower - upper)
+        }
+        // An empty item right after two items of its own list: one more line at the list's spacing. The space
+        // after the list is wider, so halving the distance to the text below it put the caret 12 pt too low.
+        if index >= 2, !blank[index - 1], !blank[index - 2], sameList(index, index - 1), sameList(index, index - 2),
+           let step = pitch(index - 2, index - 1), let above = edge(index - 1, last: true) {
+            return MirrorGeometry.emptyLineCaret(lineStartX: paragraphX ?? above.minX,
+                                                 above: .init(rect: above, steps: 1), below: nil, pitch: step)
+        }
+        let above = (0..<index).last { !blank[$0] }
+        let below = (index + 1..<paragraphs.count).first { !blank[$0] }
+        let aboveRect = above.flatMap { edge($0, last: true) }
+        let belowRect = below.flatMap { edge($0, last: false) }
+        guard let lineStartX = paragraphX ?? (belowRect ?? above.flatMap { edge($0, last: false) })?.minX else { return nil }
+        // Text on one side only: the line height from that side's next text paragraph.
+        var step: CGFloat?
+        if aboveRect == nil, let below, let far = (below + 1..<paragraphs.count).first(where: { !blank[$0] }) {
+            step = pitch(below, far)
+        } else if belowRect == nil, let above, let far = (0..<above).last(where: { !blank[$0] }) {
+            step = pitch(far, above)
+        }
+        return MirrorGeometry.emptyLineCaret(
+            lineStartX: lineStartX,
+            above: zip(above, aboveRect).map { .init(rect: $0.1, steps: index - $0.0) },
+            below: zip(below, belowRect).map { .init(rect: $0.1, steps: $0.0 - index) },
+            pitch: step)
     }
 
     /// A paragraph with nothing drawn: empty, spaces, or zero-width characters.
@@ -368,7 +462,11 @@ final class MirrorParts {
     }
 
     static let editorClass = "kix-appview-editor"
-    static let caretClass = "kix-cursor-caret"
+    /// The user's own caret, by its id. Its class (`kix-cursor-caret`) is also on the caret Docs shows while text is
+    /// dragged, which stays in the page afterwards, invisible, where it was last (and other people's carets may
+    /// have it too). A selection takes the user's caret out of the tree, so a search by class then found only the
+    /// other one and kept it: every underline was off by the distance between the two (2026-12-28).
+    static let caretID = "kix-current-user-cursor-caret"
     static let pagesClass = "kix-rotatingtilemanager-content"
     static let pageClass = "kix-page-paginated"
     static let zoomClass = "docs-toolbar-zoom-combobox"
@@ -386,7 +484,7 @@ final class MirrorParts {
             seen += 1
             let classes = AX.domClasses(el)
             if classes.contains(Self.editorClass) { found.editor = el }
-            if classes.contains(Self.caretClass) { found.caret = el }
+            if found.caret == nil, AX.string(el, "AXDOMIdentifier") == Self.caretID { found.caret = el }
             if classes.contains(Self.pagesClass) { found.pages = el }
             if classes.contains(Self.zoomClass) { found.zoom = el }
             if found.editor != nil, found.caret != nil, found.pages != nil, found.zoom != nil { break }
@@ -436,6 +534,67 @@ final class MirrorParts {
         samples.append(sample)
         if samples.count > 16 { samples.removeFirst() }
         if let s = MirrorGeometry.lineScale(samples: samples, scale: scale) { lineScale = s }
+    }
+
+    private var labels: (value: HiddenRuns, of: AXUIElement, at: Date)?
+    private var loggedLabels = false
+
+    /// `value` (the copy's value, just read) without its list labels: the `AXListMarker`s, lined up with the value
+    /// among all of the copy's text leaves (`HiddenRuns.labelRanges`). When they don't line up, the value as it is.
+    /// Kept while the value stays the same, at most 2 s (turning typed "1. " into a list label keeps the value).
+    func withoutLabels(of copy: AXUIElement, value: String) -> HiddenRuns {
+        if let l = labels, l.value.real == value, CFEqual(l.of, copy), Date().timeIntervalSince(l.at) < 2 { return l.value }
+        let plain = MirrorSurface.normalize(value)
+        let found = HiddenRuns.labelRanges(leaves: Self.leaves(of: copy), in: plain)
+        guard let found else {
+            // Not kept: the tree may have moved on since the value was read.
+            if !loggedLabels {
+                loggedLabels = true
+                Log.write("mirror: list labels not lined up, checked as is")
+            }
+            return HiddenRuns(real: value, runs: [])
+        }
+        let v = HiddenRuns(real: value, runs: found)
+        labels = (v, copy, Date())
+        return v
+    }
+
+    /// The copy's text leaves in document order (static texts and list labels), one call per element.
+    private static func leaves(of copy: AXUIElement) -> [HiddenRuns.Leaf] {
+        var out: [HiddenRuns.Leaf] = []
+        var visited = 0
+        let attrs = [kAXRoleAttribute, kAXValueAttribute, kAXChildrenAttribute] as CFArray
+        func walk(_ el: AXUIElement, depth: Int) {
+            guard visited < 4000, depth < 64 else { return }
+            visited += 1
+            var values: CFArray?
+            guard AXUIElementCopyMultipleAttributeValues(el, attrs, [], &values) == .success,
+                  let list = values as? [Any], list.count == 3 else { return }
+            let role = list[0] as? String
+            if role == (kAXStaticTextRole as String) || role == labelRole {
+                out.append(.init(MirrorSurface.normalize(list[1] as? String ?? ""), isLabel: role == labelRole))
+                return
+            }
+            for child in list[2] as? [AXUIElement] ?? [] { walk(child, depth: depth + 1) }
+        }
+        for child in (AX.copy(copy, kAXChildrenAttribute) as? [AXUIElement]) ?? [] { walk(child, depth: 1) }
+        return out
+    }
+
+    static let labelRole = "AXListMarker"
+
+    /// The copy's paragraphs in document order, taken out of the lists they are nested in, each with its list.
+    func paragraphs(of copy: AXUIElement) -> [(element: AXUIElement, list: AXUIElement?)] {
+        var out: [(AXUIElement, AXUIElement?)] = []
+        func walk(_ el: AXUIElement, list: AXUIElement?, depth: Int) {
+            guard AX.string(el, kAXRoleAttribute) == (kAXListRole as String), depth < 16 else {
+                out.append((el, list))
+                return
+            }
+            for child in (AX.copy(el, kAXChildrenAttribute) as? [AXUIElement]) ?? [] { walk(child, list: el, depth: depth + 1) }
+        }
+        for child in (AX.copy(copy, kAXChildrenAttribute) as? [AXUIElement]) ?? [] { walk(child, list: nil, depth: 1) }
+        return out
     }
 
     private var paragraphs: (raw: String, ranges: [NSRange])?
