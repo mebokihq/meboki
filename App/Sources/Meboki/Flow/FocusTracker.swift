@@ -1,5 +1,6 @@
 import AppKit
 import ApplicationServices
+import MebokiCore
 
 /// Follows the focused element of the frontmost app while checking as you type is on (Milestone B, PLAN.md §2
 /// "FocusTracker"), so a field gets checked after a typing pause without the hotkey.
@@ -39,6 +40,8 @@ final class FocusTracker {
     /// the field would stay unwatched until the user clicked elsewhere.
     private var refocusTimer: Timer?
     private var refocusUntil: Date?
+    /// Pages only: retries while it launches (`LaunchFollow`).
+    private var launchTimer: Timer?
     private(set) var isRunning = false
 
     /// AX calls into the tracked app time out after this (default 6 s): a hung app must not freeze Meboki.
@@ -109,8 +112,44 @@ final class FocusTracker {
         let appEl = AXUIElementCreateApplication(pid)
         AXUIElementSetMessagingTimeout(appEl, Self.messagingTimeout)
         appElement = appEl
-        add(appEl, kAXFocusedUIElementChangedNotification)
+        let added = add(appEl, kAXFocusedUIElementChangedNotification)
         focusChanged()
+        if LaunchFollow.applies(to: app.bundleIdentifier), added != .success || !app.isFinishedLaunching {
+            followLaunch(of: app, added: added)
+        }
+    }
+
+    /// Pages came to the front while still launching: asks for its focus changes again until it answers, then
+    /// looks until its document is exposed (`LaunchFollow`). Ends with `detach`: another app in front, or stopped.
+    private func followLaunch(of app: NSRunningApplication, added first: AXError) {
+        let start = Date()
+        var registered = first == .success
+        Log.write("focus: Pages is still launching (focus changes: \(first.rawValue)), trying again")
+        launchTimer = Timer.scheduledTimer(withTimeInterval: LaunchFollow.interval, repeats: true) { [weak self] _ in
+            MainActor.assumeIsolated {
+                guard let self, let appElement = self.appElement else { return }
+                let elapsed = Date().timeIntervalSince(start)
+                let known = self.element.map { !CanvasWake.isDormant($0) } ?? false
+                switch app.isTerminated ? .stop : LaunchFollow.next(launched: app.isFinishedLaunching, registered: registered,
+                                                                    focusKnown: known, elapsed: elapsed) {
+                case .wait: break
+                case .register:
+                    let result = self.add(appElement, kAXFocusedUIElementChangedNotification)
+                    registered = result == .success || result == .notificationAlreadyRegistered
+                    if registered { self.focusChanged() }
+                case .look: self.focusChanged()
+                case .stop:
+                    Log.write(String(format: "focus: Pages after %.1f s: %@, %@", elapsed,
+                                     registered ? "followed" : "not followed", known ? "focus known" : "no focus"))
+                    self.stopLaunchTimer()
+                }
+            }
+        }
+    }
+
+    private func stopLaunchTimer() {
+        launchTimer?.invalidate()
+        launchTimer = nil
     }
 
     /// Stops following the app. `report`: tell the delegate nothing is focused any more (when something was).
@@ -125,6 +164,7 @@ final class FocusTracker {
         settle?.cancel()
         settle = nil
         stopRefocus()
+        stopLaunchTimer()
         appElement = nil
         element = nil
         pid = nil
@@ -237,8 +277,9 @@ final class FocusTracker {
         if elementIsWebArea { AXObserverRemoveNotification(observer, el, kAXSelectedTextChangedNotification as CFString) }
     }
 
-    private func add(_ el: AXUIElement, _ name: String) {
-        guard let observer else { return }
-        AXObserverAddNotification(observer, el, name as CFString, Unmanaged.passUnretained(self).toOpaque())
+    @discardableResult
+    private func add(_ el: AXUIElement, _ name: String) -> AXError {
+        guard let observer else { return .failure }
+        return AXObserverAddNotification(observer, el, name as CFString, Unmanaged.passUnretained(self).toOpaque())
     }
 }
