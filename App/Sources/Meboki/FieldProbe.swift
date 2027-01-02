@@ -20,7 +20,8 @@ enum FieldProbe {
         Thread.sleep(forTimeInterval: 0.3)
         // A test page in the background has no focused element: its first editable web area stands in, so the probe
         // doesn't have to take the focus from the user.
-        guard var el = AX.focusedElement(pid: app.processIdentifier) ?? editableWebArea(pid: app.processIdentifier) else {
+        guard var el = AX.focusedElement(pid: app.processIdentifier).flatMap({ owned($0, by: app.processIdentifier) })
+            ?? editableWebArea(pid: app.processIdentifier) else {
             print("nothing focused"); return
         }
         if let woken = CanvasWake.wake(el, pid: app.processIdentifier) {
@@ -101,6 +102,12 @@ enum FieldProbe {
             print("replace \(word.debugDescription) → \(replacement.debugDescription) @\(r.location): \(ok), field as expected \(AX.text(el) == expected)")
             RunLoop.main.run(until: Date().addingTimeInterval(1.2))
         }
+    }
+
+    /// Nil for the front app's element, which the system names when `pid`'s app has no focus.
+    private static func owned(_ el: AXUIElement, by pid: pid_t) -> AXUIElement? {
+        var owner: pid_t = 0
+        return AXUIElementGetPid(el, &owner) == .success && owner == pid ? el : nil
     }
 
     private static func editableWebArea(pid: pid_t) -> AXUIElement? {

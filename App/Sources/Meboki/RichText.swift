@@ -12,7 +12,8 @@ import MebokiCore
 ///   rect, `AXTextMarkerForIndex` counts from the top of the page, and the marker text has no `\n` between blocks.
 /// - **WebKit editable web areas** (Mail compose, `designMode` pages): the focused element is the `AXWebArea`
 ///   itself, with an empty `AXValue` and no `AXSelectedTextRange`. The text comes from the element's marker
-///   range; WebKit's `AXTextMarkerForIndex` / `AXIndexForTextMarker` count UTF-16 units from the start of it, so
+///   range; WebKit's `AXTextMarkerForIndex` / `AXIndexForTextMarker` count UTF-16 units from the start of it, leaving
+///   out the labels of list items, which the text has (`WebAreaIndexes` converts), so
 ///   selection goes through `AXSelectedTextMarkerRange` and bounds through `AXBoundsForRange` (it works there) or
 ///   `AXBoundsForTextMarkerRange`. Writing is select + paste: there is no `AXSelectedText` to set.
 ///
@@ -49,7 +50,7 @@ extension AX {
         let range = sel as! AXTextMarkerRange
         guard let a = index(el, of: AXTextMarkerRangeCopyStartMarker(range)),
               let b = index(el, of: AXTextMarkerRangeCopyEndMarker(range)), b >= a else { return nil }
-        return NSRange(location: a, length: b - a)
+        return WebAreaIndexes.textRange(el, NSRange(location: a, length: b - a))
     }
 
     /// Selects `range` of `text` (the field's text as just read) and proves it. With `AXSelectedText` readable,
@@ -73,15 +74,19 @@ extension AX {
                 probe = ns.rangeOfComposedCharacterSequence(at: 0)
             }
         }
+        let webArea = isEditableWebArea(el)
+        // Right after a list label there is no character before the caret to select: the one after it then.
+        if webArea, range.length == 0, range.location < ns.length, WebAreaIndexes.indexes(el, probe, text: text) == nil {
+            probe = ns.rangeOfComposedCharacterSequence(at: range.location)
+        }
         let expected = ns.substring(with: probe)
         if EchoSelectionFields.contains(el) { return selectByEcho(el, range, in: ns) }
-        let webArea = isEditableWebArea(el)
         let index: (NSRange) -> Bool = { r in setSelectedRange(el, r) }
         let leafMarkers: (NSRange) -> Bool = { r in leafMarkerRange(el, r, text: text).map { setSelectedMarkers(el, $0) } ?? false }
         // A field where index selection was already off goes to the markers first (each failed proof waits 0.3 s).
         let markersFirst = LeafCache.shared.indexSelectionOff(el)
         var methods: [(NSRange) -> Bool] = webArea
-            ? [{ r in markerRange(el, r).map { setSelectedMarkers(el, $0) } ?? false }]
+            ? [{ r in markerRange(el, r, text: text).map { setSelectedMarkers(el, $0) } ?? false }]
             : markersFirst ? [leafMarkers, index] : [index, leafMarkers]
         // A Safari 27 field that counts one break per paragraph in its positions: the setter may take value offsets
         // or its own count. Both are tried, the proof below tells which, and the field remembers it.
@@ -90,6 +95,12 @@ extension AX {
         // the text of the selected marker range, which WebKit takes from the page itself.
         var collapsedSetter: [Int: Bool] = [:]
         var proof: () -> Bool = { selectionShows(el, probe, expected) }
+        // An editable web area has no `AXSelectedText`, and its selection's range only repeats the indexes asked for:
+        // the proof is the text of the selected markers.
+        if webArea {
+            let label = WebAreaIndexes.label(el, before: probe.location, text: text)
+            proof = { selectedMarkerTextShows(el, expected, label: label) }
+        }
         if !webArea, let map = WebKitParagraphBreaks.map(for: el, text: text) {
             let raw: (NSRange) -> Bool = { r in setSelectedRange(el, r) }
             let converted: (NSRange) -> Bool = { r in setSelectedRange(el, map.webKitRange(r)) }
@@ -169,12 +180,14 @@ extension AX {
     }
 
     /// The text of the selected marker range is `expected` (polled 0.3 s). False when the field has no marker
-    /// selection: then nothing is proven.
-    private static func selectedMarkerTextShows(_ el: AXUIElement, _ expected: String) -> Bool {
+    /// selection: then nothing is proven. `label`: the list label right before the range. WebKit puts it in front of a
+    /// range that starts the item ("1. Click" for "Click").
+    private static func selectedMarkerTextShows(_ el: AXUIElement, _ expected: String, label: String = "") -> Bool {
         let deadline = Date().addingTimeInterval(0.3)
         repeat {
             if let sel = copy(el, "AXSelectedTextMarkerRange"), CFGetTypeID(sel) == AXTextMarkerRangeGetTypeID(),
-               let s = param(el, "AXStringForTextMarkerRange", sel) as? String, s == expected { return true }
+               let s = param(el, "AXStringForTextMarkerRange", sel) as? String,
+               s == expected || s == label + expected { return true }
             Thread.sleep(forTimeInterval: 0.01)
         } while Date() < deadline
         return false
@@ -198,13 +211,28 @@ extension AX {
         return (m as! AXTextMarker)
     }
 
+    /// The length of an editable web area's text before marker index `i`; nil when WebKit has no marker exactly there.
+    fileprivate static func textLength(_ el: AXUIElement, before i: Int) -> Int? {
+        guard let whole = param(el, "AXTextMarkerRangeForUIElement", el), CFGetTypeID(whole) == AXTextMarkerRangeGetTypeID(),
+              let m = marker(el, at: i), index(el, of: m) == i,
+              let s = param(el, "AXStringForTextMarkerRange",
+                            AXTextMarkerRangeCreate(nil, AXTextMarkerRangeCopyStartMarker(whole as! AXTextMarkerRange), m)) as? String
+        else { return nil }
+        return (s as NSString).length
+    }
+
     private static func index(_ el: AXUIElement, of marker: AXTextMarker) -> Int? {
         (param(el, "AXIndexForTextMarker", marker) as? NSNumber)?.intValue
     }
 
     /// The marker range for UTF-16 `range` of an editable web area, checked: the markers must map back to the
-    /// same indices (WebKit; Chrome counts from the top of the page and is never asked).
-    private static func markerRange(_ el: AXUIElement, _ range: NSRange) -> AXTextMarkerRange? {
+    /// same indices (WebKit; Chrome counts from the top of the page and is never asked). Nil for a range that
+    /// holds a list label or a part of one.
+    private static func markerRange(_ el: AXUIElement, _ range: NSRange, text: String? = nil) -> AXTextMarkerRange? {
+        WebAreaIndexes.indexes(el, range, text: text).flatMap { indexMarkers(el, $0) }
+    }
+
+    private static func indexMarkers(_ el: AXUIElement, _ range: NSRange) -> AXTextMarkerRange? {
         guard let a = marker(el, at: range.location), let b = marker(el, at: NSMaxRange(range)),
               index(el, of: a) == range.location, index(el, of: b) == NSMaxRange(range) else { return nil }
         return AXTextMarkerRangeCreate(nil, a, b)
@@ -212,19 +240,21 @@ extension AX {
 
     /// Whether the character `range` of an editable web area is quoted text: WebKit puts `AXBlockQuoteLevel` (1 and
     /// up) on text inside a `<blockquote>`, where Mail keeps the message being answered. Nil when WebKit doesn't
-    /// answer, or answers with another text than `expected` (the markers didn't land on the character).
+    /// answer, or answers with another text than the character (the markers didn't land on the character).
     /// One character at a time: the attributed string of a whole 20 000 character thread takes WebKit 1.5 s, its own
     /// limit, and then sometimes comes back empty (probed 2027-01-01, macOS 27.3).
-    static func isQuoted(_ el: AXUIElement, _ range: NSRange, expected: String) -> Bool? {
-        guard let a = marker(el, at: range.location), let b = marker(el, at: NSMaxRange(range)),
-              let s = param(el, "AXAttributedStringForTextMarkerRange", AXTextMarkerRangeCreate(nil, a, b)) as? NSAttributedString,
+    static func isQuoted(_ el: AXUIElement, _ range: NSRange, in text: String) -> Bool? {
+        let expected = (text as NSString).substring(with: range)
+        guard let r = markerRange(el, range, text: text),
+              let s = param(el, "AXAttributedStringForTextMarkerRange", r) as? NSAttributedString,
               s.length > 0, s.string == expected else { return nil }
         let level = s.attribute(NSAttributedString.Key("AXBlockQuoteLevel"), at: 0, effectiveRange: nil) as? NSNumber
         return (level?.intValue ?? 0) > 0
     }
 
+    /// `range` in WebKit's indexes.
     private static func markerBounds(_ el: AXUIElement, _ range: NSRange) -> CGRect? {
-        guard let r = markerRange(el, range), let v = param(el, kAXBoundsForTextMarkerRangeParameterizedAttribute, r)
+        guard let r = indexMarkers(el, range), let v = param(el, kAXBoundsForTextMarkerRangeParameterizedAttribute, r)
         else { return nil }
         return rect(v)
     }
@@ -243,11 +273,11 @@ extension AX {
         }
         guard let a = markerIndex("AXStartTextMarkerForBounds") else { return nil }
         guard let b = markerIndex("AXEndTextMarkerForBounds") ?? endIndex(el), b > a else { return nil }
-        return NSRange(location: a, length: b - a)
+        return WebAreaIndexes.textRange(el, NSRange(location: a, length: b - a))
     }
 
-    /// UTF-16 length of an editable web area's text, from its end marker.
-    private static func endIndex(_ el: AXUIElement) -> Int? {
+    /// WebKit's index of the end of an editable web area's text: its UTF-16 length without list labels.
+    fileprivate static func endIndex(_ el: AXUIElement) -> Int? {
         guard let whole = param(el, "AXTextMarkerRangeForUIElement", el),
               CFGetTypeID(whole) == AXTextMarkerRangeGetTypeID() else { return nil }
         return index(el, of: AXTextMarkerRangeCopyEndMarker(whole as! AXTextMarkerRange))
@@ -259,8 +289,11 @@ extension AX {
     /// editable web area, its text markers; for a Chromium rich editor, its text leaves (`text` is the field's
     /// value, read again when nil). Nil when the app gives no bounds.
     static func bounds(_ el: AXUIElement, _ range: NSRange, text: String? = nil) -> CGRect? {
+        if WebAreaIndexes.isWebArea(el) {
+            guard let r = WebAreaIndexes.indexes(el, range, text: text, measuring: true) else { return nil }
+            return nativeBounds(el, r) ?? markerBounds(el, r)
+        }
         if let r = nativeBounds(el, range) { return r }
-        if isEditableWebArea(el) { return markerBounds(el, range) }
         return leafBounds(el, range, text: text)
     }
 
@@ -436,7 +469,7 @@ extension AX {
         guard range.length > 0, NSMaxRange(range) <= ns.length else { return false }
         let expected = ns.substring(with: range)
         if isEditableWebArea(el) {
-            guard let r = markerRange(el, range),
+            guard let r = markerRange(el, range, text: text),
                   let a = param(el, "AXAttributedStringForTextMarkerRange", r) as? NSAttributedString else { return false }
             return a.string == expected && uniform(a)
         }
@@ -577,5 +610,82 @@ enum EchoSelectionFields {
         guard !contains(el) else { return }
         elements.append(el)
         if elements.count > 32 { elements.removeFirst(elements.count - 32) }
+    }
+}
+
+/// Offsets in an editable web area's text ↔ WebKit's marker indexes (`MarkerIndexMap`). The text has the labels of list
+/// items, the indexes leave them out. Without a list both are the same, and the only cost is one question per text.
+enum WebAreaIndexes {
+    private struct Entry { let element: AXUIElement; let text: String; var map: MarkerIndexMap? }
+
+    nonisolated(unsafe) private static var entries: [Entry] = []
+    nonisolated(unsafe) private static var roles: [(element: AXUIElement, webArea: Bool)] = []
+    private static let lock = NSLock()
+
+    /// `el` is an `AXWebArea` the user can type in. Its role is remembered: every underline's bounds ask.
+    static func isWebArea(_ el: AXUIElement) -> Bool {
+        if let known = lock.withLock({ roles.first { CFEqual($0.element, el) }?.webArea }) { return known }
+        let role = AX.string(el, kAXRoleAttribute)
+        // An area that isn't editable yet may become so.
+        let editable = role == "AXWebArea" && AX.isEditableWebArea(el)
+        if editable || (role != nil && role != "AXWebArea") {
+            lock.withLock {
+                roles.append((el, editable))
+                if roles.count > 32 { roles.removeFirst(roles.count - 32) }
+            }
+        }
+        return editable
+    }
+
+    /// The indexes for `range` of `text` (the area's text as just read; read here when nil). Nil when the range holds a
+    /// list label or a part of one; with `measuring`, the item's first character stands in for a label.
+    static func indexes(_ el: AXUIElement, _ range: NSRange, text: String? = nil, measuring: Bool = false) -> NSRange? {
+        guard let text = text ?? AX.text(el) else { return nil }
+        return convert(el, text, unchanged: range) { map, prefix in
+            measuring ? map.measurable(range, prefix: prefix) : map.indexes(of: range, prefix: prefix)
+        }
+    }
+
+    /// The list label that ends right before `offset` of `text`, or "".
+    static func label(_ el: AXUIElement, before offset: Int, text: String) -> String {
+        let none = NSRange(location: offset, length: 0)
+        let r = convert(el, text, unchanged: none) { map, prefix in
+            let n = map.labelLength(before: offset, prefix: prefix)
+            return NSRange(location: offset - n, length: n)
+        }
+        return (text as NSString).substring(with: r ?? none)
+    }
+
+    /// The range of the area's text for WebKit's index range `range`. A caret at the start of a list item is after its label.
+    static func textRange(_ el: AXUIElement, _ range: NSRange) -> NSRange? {
+        guard let text = AX.text(el) else { return range }
+        return convert(el, text, unchanged: range) { map, prefix in
+            guard let a = map.offset(of: range.location, afterLabel: true, prefix: prefix) else { return nil }
+            if range.length == 0 { return NSRange(location: a, length: 0) }
+            guard let b = map.offset(of: NSMaxRange(range), afterLabel: false, prefix: prefix) else { return nil }
+            return NSRange(location: a, length: max(0, b - a))
+        }
+    }
+
+    private static func convert(_ el: AXUIElement, _ text: String, unchanged: NSRange,
+                                _ body: (inout MarkerIndexMap, MarkerIndexMap.Prefix) -> NSRange?) -> NSRange? {
+        // The lock isn't held while the app answers; two callers at once only ask twice.
+        let last = lock.withLock { entries.first { CFEqual($0.element, el) } }
+        let known = last?.text == text ? last : nil
+        var entry = known ?? Entry(element: el, text: text, map: AX.endIndex(el).flatMap {
+            MarkerIndexMap(length: (text as NSString).length, end: $0)
+        })
+        defer {
+            lock.withLock {
+                entries.removeAll { CFEqual($0.element, el) }
+                entries.append(entry)
+                if entries.count > 4 { entries.removeFirst(entries.count - 4) }
+            }
+        }
+        guard var map = entry.map else { return unchanged }
+        if last?.map == nil { Log.write("web area: list labels aren't counted in positions (\(map.length - map.end) characters); converting offsets") }
+        let out = body(&map) { AX.textLength(el, before: $0) }
+        entry.map = map
+        return out
     }
 }

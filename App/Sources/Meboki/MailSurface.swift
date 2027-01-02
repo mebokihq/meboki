@@ -36,7 +36,9 @@ private enum MailQuotes {
         let ns = text as NSString
         let out = quotes.excluded(in: text, near: near, cursor: cursor, fresh: fresh) { r in
             let first = ns.rangeOfComposedCharacterSequence(at: r.location)
-            return AX.isQuoted(el, first, expected: ns.substring(with: first))
+            // A list item starts with its label, which has no place of its own: its last character then.
+            return AX.isQuoted(el, first, in: text)
+                ?? AX.isQuoted(el, ns.rangeOfComposedCharacterSequence(at: NSMaxRange(r) - 1), in: text)
         }
         lock.withLock {
             known.removeAll { CFEqual($0.element, el) }
