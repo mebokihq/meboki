@@ -1,5 +1,29 @@
 [
   {
+    "version": "1.0.17",
+    "date": "2027-01-02",
+    "highlights": [
+      {
+        "kind": "fixed",
+        "symbol": "doc.text",
+        "title": "Pages works right after launch",
+        "body": "Right after Apple Pages opened, Meboki could stay silent until you switched to another app and back. Mistakes are now underlined from the start. Underlines also sit right under the words, and no longer draw a line across the page."
+      },
+      {
+        "kind": "fixed",
+        "symbol": "envelope",
+        "title": "Lists in Apple Mail",
+        "body": "In an email with a list, underlines and fixes after the list could land on the wrong words. They are now in the right place."
+      }
+    ],
+    "items": [
+      {
+        "kind": "improved",
+        "text": "In Pages, Check text now works when a text box or a table cell is selected, without clicking into its text first."
+      }
+    ]
+  },
+  {
     "version": "1.0.16",
     "date": "2027-01-01",
     "highlights": [
