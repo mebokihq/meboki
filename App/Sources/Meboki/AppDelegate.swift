@@ -1828,10 +1828,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         AX.prepare(app: front)
         if let id = front.bundleIdentifier { settings.noteChecked(bundleID: id, name: front.localizedName ?? id) }
 
+        let access = SecureInputMonitor.shared.access(pid: front.processIdentifier)
+        if access == .open { PagesSelection.openText(in: front) }
         let snap: FieldSnapshot
         do {
-            snap = try AX.snapshot(pid: front.processIdentifier,
-                                   access: SecureInputMonitor.shared.access(pid: front.processIdentifier))
+            snap = try AX.snapshot(pid: front.processIdentifier, access: access)
         } catch {
             showSnapshotError(error, appName: front.localizedName)
             return
