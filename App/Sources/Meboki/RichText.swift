@@ -210,6 +210,19 @@ extension AX {
         return AXTextMarkerRangeCreate(nil, a, b)
     }
 
+    /// Whether the character `range` of an editable web area is quoted text: WebKit puts `AXBlockQuoteLevel` (1 and
+    /// up) on text inside a `<blockquote>`, where Mail keeps the message being answered. Nil when WebKit doesn't
+    /// answer, or answers with another text than `expected` (the markers didn't land on the character).
+    /// One character at a time: the attributed string of a whole 20 000 character thread takes WebKit 1.5 s, its own
+    /// limit, and then sometimes comes back empty (probed 2027-01-01, macOS 27.3).
+    static func isQuoted(_ el: AXUIElement, _ range: NSRange, expected: String) -> Bool? {
+        guard let a = marker(el, at: range.location), let b = marker(el, at: NSMaxRange(range)),
+              let s = param(el, "AXAttributedStringForTextMarkerRange", AXTextMarkerRangeCreate(nil, a, b)) as? NSAttributedString,
+              s.length > 0, s.string == expected else { return nil }
+        let level = s.attribute(NSAttributedString.Key("AXBlockQuoteLevel"), at: 0, effectiveRange: nil) as? NSNumber
+        return (level?.intValue ?? 0) > 0
+    }
+
     private static func markerBounds(_ el: AXUIElement, _ range: NSRange) -> CGRect? {
         guard let r = markerRange(el, range), let v = param(el, kAXBoundsForTextMarkerRangeParameterizedAttribute, r)
         else { return nil }

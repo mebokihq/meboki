@@ -1882,7 +1882,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
                 await pipe.setOptions(options)
                 // A selection is checked as it is: no code blocks are looked for in it.
                 let wholeField = scope.location == 0 && scope.length == ns.length
-                let result = try await pipe.check(scopeText, scope: .init(maxLength: .max, protectBlocks: wholeField)) { partial in
+                // Text the user didn't write (the quoted message in a Mail reply) is left out, unless they selected it.
+                // Asking takes a while in a long thread, so not on the main thread.
+                var excluded: [NSRange] = []
+                if snap.selection.map({ $0.length == 0 }) ?? true, let read = snap.surface.excludedParagraphs {
+                    excluded = await Task.detached { read(scopeText, nil, nil, true) }.value
+                    guard self.checkID == id, !Task.isCancelled else { return }
+                }
+                let result = try await pipe.check(scopeText, scope: .init(maxLength: .max, protectBlocks: wholeField,
+                                                                          excluded: excluded)) { partial in
                     let done = partial.covered.count, total = partial.totalChunks
                     guard total > 1, done < total else { return }
                     Task { @MainActor in
@@ -1915,6 +1923,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
                     // Nothing in the text is in a checked language: say which instead of "No mistakes found".
                     let m = Self.skippedLanguageMessage(result.skippedLanguages)
                     self.toast(.info, m.title, detail: m.detail, near: snap.frame)
+                    return
+                }
+                if list.isEmpty, result.totalChunks == 0, !excluded.isEmpty {
+                    // A reply with nothing typed yet: not "No mistakes found".
+                    self.toast(.info, String(localized: "Only quoted text here, nothing to check."),
+                               detail: String(localized: "Select text to check it anyway"), near: snap.frame)
                     return
                 }
                 if list.isEmpty, result.totalChunks > 0, result.protectedChunks == result.totalChunks {
@@ -2544,12 +2558,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         let surface = s.snapshot.surface
         let caret = surface.selection()?.location
         // A hotkey review covers the whole field; an automatic one, what's on screen around the caret.
-        let scope: CheckPipeline.Scope = s.auto
-            ? .init(cursor: caret, visible: surface.visibleCharacterRange(), typing: typing)
+        let visible = s.auto ? surface.visibleCharacterRange() : nil
+        var scope: CheckPipeline.Scope = s.auto
+            ? .init(cursor: caret, visible: visible, typing: typing)
             : .init(cursor: caret, maxLength: .max, typing: typing)
+        let quotes = surface.excludedParagraphs
         let previous = liveChain
         liveChain = Task {
             await previous?.value
+            if let quotes { scope.excluded = await Task.detached { quotes(text, visible, caret, false) }.value }
             if now {
                 await scheduler.checkNow(text, scope: scope)
             } else {
@@ -3467,8 +3484,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         // What's on screen around the caret; a scroll or the next edit brings the rest.
         // After typing (not on focus), a word the caret sits right after may be half typed: no fix for it yet.
         let typing = seenBefore.map { $0 != text } ?? false
-        let scope = CheckPipeline.Scope(cursor: t.surface.selection()?.location,
-                                        visible: t.surface.visibleCharacterRange(), typing: typing)
+        let caret = t.surface.selection()?.location, visible = t.surface.visibleCharacterRange()
+        var scope = CheckPipeline.Scope(cursor: caret, visible: visible, typing: typing)
+        let quotes = t.surface.excludedParagraphs
         autoTarget?.requested = text
         autoRequested = Date()
         let previous = autoChain
@@ -3476,6 +3494,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             await previous?.value
             await pipe.setClient(client, sameModel: true)
             await pipe.setOptions(options)
+            if let quotes { scope.excluded = await Task.detached { quotes(text, visible, caret, false) }.value }
             await scheduler.textChanged(text, scope: scope)
         }
     }

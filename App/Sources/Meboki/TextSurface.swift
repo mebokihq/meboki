@@ -95,6 +95,10 @@ protocol TextSurface: AnyObject {
     /// hides for the write and pops in on the next fix once the underlines are back, for a surface whose text
     /// jumps after a write (Google Docs moves its text window, so the next word's old place means nothing).
     var popupGlidesAfterApply: Bool { get }
+    /// Names the paragraphs of a text the user didn't write, left out of a check (`CheckPipeline.Scope.excluded`): the
+    /// quoted message in an Apple Mail reply (`MailComposeSurface`). Nil in every other app, whose checks start
+    /// without waiting. It asks the app and can take a while, so it runs off the main thread.
+    var excludedParagraphs: ExcludedParagraphsReader? { get }
 }
 
 extension TextSurface {
@@ -106,11 +110,16 @@ extension TextSurface {
     var lastWriteLeftFieldUntouched: Bool { false }
     func writableEdits(_ edits: [Edit], in text: String, scopeLocation: Int) -> [Edit] { edits }
     var popupGlidesAfterApply: Bool { true }
+    var excludedParagraphs: ExcludedParagraphsReader? { nil }
 }
+
+/// The paragraphs of `text` to leave out. `near`: what's about to be checked (nil: all of it); `cursor`: the caret;
+/// `fresh`: don't reuse what was learned before (⌃⌥G).
+typealias ExcludedParagraphsReader = @Sendable (_ text: String, _ near: NSRange?, _ cursor: Int?, _ fresh: Bool) -> [NSRange]
 
 /// One element is the whole text: every app before multi-field documents, unchanged. Each call is the
 /// `AX` function the flow called before surfaces existed.
-final class SingleFieldSurface: TextSurface {
+class SingleFieldSurface: TextSurface {
     let element: AXUIElement
     /// The element whose visible part clips the underlines, when the field's own frame is smaller than the text it
     /// shows (a code editor's input area is one line at the caret, `MonacoStrategy`). Nil: the field itself.
@@ -168,6 +177,9 @@ final class SingleFieldSurface: TextSurface {
     func carry(_ list: inout FixList, to now: String) -> [Int: Int]? { nil }
     func learnTextFollowsScroll() { ScrollFollowingFields.add(element) }
 
+    /// Nothing is left out here; `MailComposeSurface` overrides it.
+    var excludedParagraphs: ExcludedParagraphsReader? { nil }
+
     func owns(_ el: AXUIElement) -> Bool { CFEqual(el, element) }
     func isFocused(pid: pid_t) -> Bool { AX.isFocused(element, pid: pid) }
     var isSecure: Bool { AX.isSecureField(element) }
@@ -201,10 +213,11 @@ enum SurfaceResolver {
     /// Tried in order.
     /// `DormantCanvasStrategy` comes first: it only takes an empty scroll area, and hands the element it finds after
     /// waking the app back to this list. `MarkerEditorStrategy` only takes a read-only web area. `WordPagesStrategy`
-    /// comes last and only in Word: it takes what would otherwise be the plain single field.
+    /// comes late and only in Word: it takes what would otherwise be the plain single field. So does
+    /// `MailComposeStrategy`, only in Apple Mail.
     static let strategies: [SurfaceStrategy] = [DormantCanvasStrategy(), MirrorStrategy(), SiblingParagraphsStrategy(),
                                                 NestedBlocksStrategy(), GeckoBlocksStrategy(), MonacoStrategy(),
-                                                MarkerEditorStrategy(), WordPagesStrategy()]
+                                                MarkerEditorStrategy(), WordPagesStrategy(), MailComposeStrategy()]
 
     static func surface(for focused: AXUIElement, pid: pid_t) -> TextSurface {
         for s in strategies {

@@ -119,9 +119,13 @@ public actor CheckPipeline {
         /// Runs of code lines in the text are protected (`CodeDetector.blocks`). Off for a selection: what the
         /// user selected is checked as it is.
         public var protectBlocks: Bool
+        /// Paragraphs the user didn't write (the quoted message in a mail reply, `QuotedParagraphs`): a paragraph
+        /// touching one is never sent, gets no fixes and doesn't count towards the field's language.
+        public var excluded: [NSRange]
 
         public init(cursor: Int? = nil, visible: NSRange? = nil, maxLength: Int = 20_000, typing: Bool = false,
-                    protectBlocks: Bool = true) {
+                    protectBlocks: Bool = true, excluded: [NSRange] = []) {
+            self.excluded = excluded
             self.protectBlocks = protectBlocks
             self.cursor = cursor
             self.visible = visible
@@ -170,7 +174,10 @@ public actor CheckPipeline {
         let options = self.options, client = self.client
         let system = Prompt.system(for: options)
         let ns = text as NSString
-        let paragraphs = ProofreadEngine.chunks(of: text)
+        var paragraphs = ProofreadEngine.chunks(of: text)
+        if !scope.excluded.isEmpty {
+            paragraphs.removeAll { p in scope.excluded.contains { NSIntersectionRange($0, p).length > 0 } }
+        }
         // Code blocks come from the whole text, graded once (this runs off the main thread: no scan cap).
         let blocks = options.protectTokens && scope.protectBlocks ? CodeDetector.blocks(in: text) : []
         // One scan for both: the protected ranges, and the same without non-Latin words for blanking.

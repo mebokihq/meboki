@@ -179,6 +179,7 @@
 "Turn it on in Settings › Writing › Languages" = "Schalte es unter Einstellungen › Schreiben › Sprachen ein";
 "Meboki doesn't check %@." = "Meboki prüft kein %@.";
 "Settings › Writing › Other languages can check it anyway" = "Unter Einstellungen › Schreiben › Andere Sprachen lässt es sich trotzdem prüfen";
+"Only quoted text here, nothing to check." = "Hier steht nur zitierter Text, nichts zu prüfen.";
 "Only code here, nothing to check." = "Hier steht nur Code, nichts zu prüfen.";
 "Select text to check it anyway" = "Markiere Text, um ihn trotzdem zu prüfen";
 "%@ skipped: the model's answer looked unreliable" = "%@ übersprungen: Die Antwort des Modells wirkte unzuverlässig";

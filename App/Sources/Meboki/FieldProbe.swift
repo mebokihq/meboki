@@ -1,5 +1,6 @@
 #if DEBUG
 import AppKit
+import MebokiCore
 
 /// DEBUG-only: `.build/debug/Meboki --probe-field <bundle id> [word …] [--select word] [--caret word]
 /// [--write word replacement] [--replace word replacement]` reads the app's focused field the way a check does and prints what the text
@@ -17,7 +18,11 @@ enum FieldProbe {
         }
         AX.prepare(app: app)
         Thread.sleep(forTimeInterval: 0.3)
-        guard var el = AX.focusedElement(pid: app.processIdentifier) else { print("nothing focused"); return }
+        // A test page in the background has no focused element: its first editable web area stands in, so the probe
+        // doesn't have to take the focus from the user.
+        guard var el = AX.focusedElement(pid: app.processIdentifier) ?? editableWebArea(pid: app.processIdentifier) else {
+            print("nothing focused"); return
+        }
         if let woken = CanvasWake.wake(el, pid: app.processIdentifier) {
             print("dormant canvas: woke the app, focus moved to \(AX.string(woken, kAXRoleAttribute) ?? "?")")
             el = woken
@@ -98,6 +103,20 @@ enum FieldProbe {
         }
     }
 
+    private static func editableWebArea(pid: pid_t) -> AXUIElement? {
+        for _ in 0..<5 {
+            var queue = [AXUIElementCreateApplication(pid)], seen = 0
+            while !queue.isEmpty, seen < 300 {
+                let e = queue.removeFirst()
+                seen += 1
+                if AX.isEditableWebArea(e) { return e }
+                queue += (AX.copy(e, seen == 1 ? kAXWindowsAttribute : kAXChildrenAttribute) as? [AXUIElement]) ?? []
+            }
+            Thread.sleep(forTimeInterval: 0.5)  // WebKit builds its tree after the first read
+        }
+        return nil
+    }
+
     /// The surface the check uses for `el` (`SurfaceResolver`): which strategy took it, and for a document of
     /// several fields its paragraph count, length, caret and the bounds of `words` in the whole document.
     /// `--surface-replace word replacement` writes through the surface (`TextSurface.replace`): test documents only.
@@ -121,6 +140,19 @@ enum FieldProbe {
         print("  selection \(surface.selection().map(NSStringFromRange) ?? "nil"), frame \(surface.frame().map { NSStringFromRect($0) } ?? "nil"), "
             + "visible frame \(surface.visibleFrame().map { NSStringFromRect($0) } ?? "nil"), "
             + "hasTextBounds \(surface.hasTextBounds(text: text, visible: surface.visibleCharacterRange()))")
+        // What Mail's surface would leave out of a check, on any editable web area, so a test page can stand in for a
+        // reply (lengths only). The first line is what this app's own surface leaves out: 0 outside Mail.
+        print("  surface leaves out \(surface.excludedParagraphs?(text, nil, nil, true).count ?? 0) paragraph(s)")
+        if AX.isEditableWebArea(el) {
+            let mail = MailComposeSurface(el)
+            for (name, read) in [("whole", { mail.excludedParagraphs?(text, nil, nil, true) ?? [] }),
+                                 ("cached", { mail.excludedParagraphs?(text, nil, surface.selection()?.location, false) ?? [] })] {
+                let tq = Date()
+                let out = read()
+                print("  mail quotes (\(name)): \(out.count) of \(ProofreadEngine.chunks(of: text).count) paragraphs, "
+                    + "first \(out.prefix(6).map(NSStringFromRange))" + String(format: ", %.0f ms", Date().timeIntervalSince(tq) * 1000))
+            }
+        }
         for w in words {
             let r = ns.range(of: w)
             guard r.location != NSNotFound else { print("  \(w.debugDescription): not in the document"); continue }
