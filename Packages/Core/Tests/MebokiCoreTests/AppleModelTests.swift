@@ -1,4 +1,7 @@
 import Foundation
+#if canImport(FoundationModels)
+import FoundationModels
+#endif
 import Testing
 @testable import MebokiCore
 
@@ -80,4 +83,56 @@ import Testing
         let gone = ProofreadEngine(client: Throwing(error: .unavailable(.notEnabled)), options: CheckOptions())
         await #expect(throws: LLMClient.Failure.self) { _ = try await gone.check("She have two cat.") }
     }
+
+    #if canImport(FoundationModels) && compiler(>=6.4)
+    /// macOS 27's own error types: a rate limit or missing assets stops the check with its message, the
+    /// others skip that text.
+    @Test func macOS27ErrorsAreNamed() async throws {
+        guard #available(macOS 27, *) else { return }
+        struct Throwing: Corrector {
+            let error: AppleModelError
+            func correct(_ text: String, system: String) async throws -> LLMClient.Reply { throw error.failure }
+        }
+        let fatal: [(any Error, AppleModelError)] = [
+            (LanguageModelError.rateLimited(.init(resetDate: nil, debugDescription: "")), .rateLimited),
+            (SystemLanguageModel.Error.assetsUnavailable(.init(debugDescription: "")), .assetsUnavailable),
+        ]
+        for (thrown, expected) in fatal {
+            let e = AppleModelError(thrown)
+            #expect(e == expected)
+            let failure = await #expect(throws: LLMClient.Failure.self) {
+                _ = try await CheckPipeline(client: Throwing(error: e)).check("She have two cat.\n\nHe have a dog.")
+            }
+            #expect(failure?.fatal == true)
+            #expect(failure?.message == expected.message)
+        }
+        let skip: [(any Error, AppleModelError)] = [
+            (LanguageModelError.contextSizeExceeded(.init(contextSize: 1, tokenCount: 2, debugDescription: "")), .contextOverflow),
+            (LanguageModelError.guardrailViolation(.init(debugDescription: "")), .guardrail),
+            (LanguageModelSession.Error.concurrentRequests, .concurrentRequests),
+        ]
+        for (thrown, expected) in skip {
+            let e = AppleModelError(thrown)
+            #expect(e == expected)
+            #expect(!e.isFatal)
+        }
+    }
+    #endif
 }
+
+#if canImport(FoundationModels)
+/// Integration test against Apple's real model on this Mac. Skipped unless MEBOKI_LIVE_APPLE is set:
+/// MEBOKI_LIVE_APPLE=1 swift test --filter LiveAppleModelTests
+@Suite struct LiveAppleModelTests {
+    static let on = ProcessInfo.processInfo.environment["MEBOKI_LIVE_APPLE"] != nil
+
+    /// macOS 26 and 27 throw different error types: neither may end up as `.other`.
+    @Test(.enabled(if: on)) func tooLongTextIsNamed() async throws {
+        guard #available(macOS 26, *) else { return }
+        let text = String(repeating: "We was able to move most of the services. ", count: 1500)
+        await #expect(throws: AppleModelError.contextOverflow) {
+            try await AppleModelClient().respond(text, system: Prompt.system(for: .init(variant: .us)))
+        }
+    }
+}
+#endif

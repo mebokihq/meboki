@@ -49,7 +49,7 @@ extension AppleModelAvailability {
 }
 #endif
 
-/// Why one request to Apple's model failed (`LanguageModelSession.GenerationError`, plus availability).
+/// Why one request to Apple's model failed (the framework's errors on macOS 26 and 27, plus availability).
 /// `failure` is what the check pipeline sees: refusals and per-text limits leave that text unchanged; a
 /// model that is gone, or a system rate limit, stops the check with a message.
 public enum AppleModelError: Error, Equatable, Sendable {
@@ -197,17 +197,17 @@ public struct AppleModelClient: Corrector {
                     if firstToken == nil, !snapshot.content.isEmpty { firstToken = Date().timeIntervalSince(started) }
                     output = snapshot.content
                 }
+                // A cancelled stream may just end: half a reply is no correction.
+                try Task.checkCancellation()
             } else {
                 output = try await session.respond(to: prompt, options: options).content
             }
             return Timed(reply: LLMClient.Reply(text: output, truncated: AppleModel.isTruncated(reply: output, input: text)),
                          firstToken: firstToken)
-        } catch let e as LanguageModelSession.GenerationError {
-            throw AppleModelError(e)
         } catch is CancellationError {
             throw CancellationError()
         } catch {
-            throw AppleModelError.other(error.localizedDescription)
+            throw AppleModelError(error)
         }
     }
 
@@ -219,6 +219,43 @@ public struct AppleModelClient: Corrector {
 
 @available(macOS 26, *)
 extension AppleModelError {
+    /// macOS 26 throws `GenerationError`; macOS 27 replaces it with three new types (`LanguageModelError` seen
+    /// on 27.3), also in a build that targets an older macOS. They need the macOS 27 SDK (Xcode 27, Swift 6.4).
+    init(_ error: any Error) {
+        if let e = error as? LanguageModelSession.GenerationError {
+            self.init(e)
+            return
+        }
+        #if compiler(>=6.4)
+        if #available(macOS 27, *) {
+            switch error {
+            case let e as LanguageModelError: self.init(e)
+            case SystemLanguageModel.Error.assetsUnavailable: self = .assetsUnavailable
+            case LanguageModelSession.Error.concurrentRequests: self = .concurrentRequests
+            default: self = .other(error.localizedDescription)
+            }
+            return
+        }
+        #endif
+        self = .other(error.localizedDescription)
+    }
+
+    #if compiler(>=6.4)
+    @available(macOS 27, *)
+    init(_ e: LanguageModelError) {
+        switch e {
+        case .contextSizeExceeded: self = .contextOverflow
+        case .rateLimited: self = .rateLimited
+        case .guardrailViolation: self = .guardrail
+        case .refusal: self = .refusal
+        case .unsupportedLanguageOrLocale: self = .unsupportedLanguage
+        case .unsupportedCapability, .unsupportedTranscriptContent, .unsupportedGenerationGuide, .timeout:
+            self = .other(e.localizedDescription)
+        @unknown default: self = .other(e.localizedDescription)
+        }
+    }
+    #endif
+
     init(_ e: LanguageModelSession.GenerationError) {
         switch e {
         case .exceededContextWindowSize: self = .contextOverflow
