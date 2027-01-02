@@ -10,7 +10,7 @@ app's. A case with "steps" runs several checks in order on one pipeline (typing,
 Adding a case: one JSON line, either {"id", "source", "input", "output", "expected", "options"?} or
 {"id", "source", "note", "steps": [{"text", "replies": {sent text: reply}, "expected", "typing"?, "cursor"?,
 "notSent"?: [substrings that must never reach the model]}]}.
-"expected" is the whole text after the kept fixes. Options: variant US|UK, level full|grammar|spelling, casual,
+"expected" is the whole text after the kept fixes. Options: variant US|UK|CA, level full|grammar|spelling, casual,
 protect (default true). Exit status 1 when any case fails.
 """
 import json, os, subprocess, sys

@@ -7,7 +7,7 @@ import bench
 from bench import PROMPTS, summarize
 
 LS = os.environ.get("LLAMA_SERVER", "/Applications/Ollama.app/Contents/Resources/llama-server")
-PORT = 18080
+PORT = int(os.environ.get("BENCH_PORT", "18080"))  # another port runs two models side by side
 URL = f"http://127.0.0.1:{PORT}/v1/chat/completions"
 
 

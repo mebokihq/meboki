@@ -132,7 +132,7 @@ def chunks(text):
 def main():
     verbose = "-v" in sys.argv
     inputs = ([e[0] for e in d.ERR] + list(d.OK) + list(d.CASUAL) + [e[0] for e in d.EDGE] + [d.PARAGRAPH]
-              + list(d.UK_OK) + [e[0] for e in d.UK_ERR] + list(d.CHAT) + [e[0] for e in d.CHAT_ERR]
+              + list(d.UK_OK) + [e[0] for e in d.UK_ERR] + list(d.CA_OK) + [e[0] for e in d.CA_ERR] + list(d.CHAT) + [e[0] for e in d.CHAT_ERR]
               + [e[0] for e in d.LEVEL] + [e[0] for e in d.PROTECT] + list(d.LANG_ENGLISH))
     sections, mostly_code = doc_sections()
     prose = ([("benchmark", t) for t in inputs] + [(n, read(n)) for n in DOCS] + sections

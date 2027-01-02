@@ -73,7 +73,7 @@ def to_result(meta, rows):
         out_rows.append({"kind": c["kind"], "label": c["label"], "input": c["input"], "output": output,
                          "refs": c["refs"], "exact": o in nrefs, "unchanged": o == norm(c["input"]),
                          **({"refs_by_level": c["refs_by_level"]} if "refs_by_level" in c else {}), **timing})
-    prompt = {"uk": "fewshot-uk", "multi": "multi", "multi-uk": "multi-uk"}.get(meta["prompt"], "fewshot")
+    prompt = {"uk": "fewshot-uk", "ca": "fewshot-ca", "multi": "multi", "multi-uk": "multi-uk", "multi-ca": "multi-ca"}.get(meta["prompt"], "fewshot")
     built_in = meta["backend"].startswith("apple")
     return {"model": label_of(meta), "prompt": prompt, "backend": meta["backend"], "machine": meta.get("machine"),
             "warm_load_s": meta.get("cold_s", 0), "warm_s": meta.get("warm_s"),
@@ -104,7 +104,7 @@ def main():
         kinds = {r["kind"] for r in rows}
         if rows and all(r["id"] in ml_ids for r in rows):
             # German, Dutch, Italian and Spanish cases: ml_report.py's results folder, as bench_ml.py writes it.
-            prompt = {"us": "fewshot", "uk": "fewshot-uk"}.get(meta["prompt"], meta["prompt"])
+            prompt = {"us": "fewshot", "uk": "fewshot-uk", "ca": "fewshot-ca"}.get(meta["prompt"], meta["prompt"])
             os.makedirs(os.path.join(HERE, "results_ml"), exist_ok=True)
             fn = os.path.join(HERE, "results_ml", f"{label_of(meta)}__{prompt}.jsonl")
             with open(fn, "w", encoding="utf-8") as f:

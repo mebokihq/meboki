@@ -1,10 +1,12 @@
 import Foundation
 
 /// British ↔ American spelling pairs. A correctly spelled word is never respelled into the other variant,
-/// in either direction and with either English variant selected ("colour" and "color", "organise" and
+/// in either direction and with any English variant selected ("colour" and "color", "organise" and
 /// "organize", "math" and "maths" stay as written), as the prompt asks; small models still do it
 /// (E4B: "colour" → "color" with the US prompt, "apologize" → "apologise" with the UK prompt). The English
 /// variant setting picks the prompt, which steers British usage ("the team are") and new corrections.
+///
+/// Canadian English needs no rules of its own: each of its spellings is the British or the American one.
 ///
 /// Rules are deliberately narrow (suffix patterns and a word list), so a real typo fix is never mistaken
 /// for a respelling: "tollerate" → "tolerate" is not a UK/US pair.
@@ -84,10 +86,11 @@ public enum SpellingVariant {
     }
 
     /// The edit with every word that only respells its original into the other variant put back.
-    /// Returns nil when nothing else is left to change. Edits whose word counts differ are kept as they are.
+    /// Returns nil when nothing else is left to change. When the word counts differ ("analyzed the the" →
+    /// "analysed the"), words are paired from both ends up to the first real change.
     public static func restore(_ edit: Edit) -> Edit? {
         let a = Diff.tokenize(edit.original), b = Diff.tokenize(edit.replacement)
-        guard a.count == b.count else { return edit }
+        guard a.count == b.count else { return restoreEnds(edit, a.map(\.text), b.map(\.text)) }
         var out = edit
         var parts: [String] = []
         var changed = false
@@ -101,5 +104,26 @@ public enum SpellingVariant {
         guard changed else { return edit }
         out.replacement = parts.joined()
         return out.replacement == out.original ? nil : out
+    }
+
+    /// `restore` for an edit that also adds or removes words.
+    private static func restoreEnds(_ edit: Edit, _ a: [String], _ b: [String]) -> Edit {
+        var parts = b
+        let shared = min(a.count, b.count)
+        var head = 0
+        while head < shared, a[head] == b[head] || isRespelling(a[head], b[head]) {
+            parts[head] = a[head]
+            head += 1
+        }
+        var tail = 0
+        while tail < shared - head {
+            let x = a[a.count - 1 - tail], y = b[b.count - 1 - tail]
+            guard x == y || isRespelling(x, y) else { break }
+            parts[b.count - 1 - tail] = x
+            tail += 1
+        }
+        var out = edit
+        out.replacement = parts.joined()
+        return out
     }
 }

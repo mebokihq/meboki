@@ -151,7 +151,7 @@ def doc_paragraphs():
 def main():
     verbose = "-v" in sys.argv
     english = ([e[0] for e in d.ERR] + list(d.OK) + list(d.CASUAL) + [e[0] for e in d.EDGE if e[2] != "russian"]
-               + [d.PARAGRAPH] + list(d.UK_OK) + [e[0] for e in d.UK_ERR] + list(d.CHAT) + [e[0] for e in d.CHAT_ERR]
+               + [d.PARAGRAPH] + list(d.UK_OK) + [e[0] for e in d.UK_ERR] + list(d.CA_OK) + [e[0] for e in d.CA_ERR] + list(d.CHAT) + [e[0] for e in d.CHAT_ERR]
                + [e[0] for e in d.LEVEL] + [e[0] for e in d.PROTECT] + list(d.LANG_ENGLISH))
     page = doc_paragraphs() + bench_page_paragraphs()
     foreign = [t for t, _ in d.LANG_FOREIGN] + [e[0] for e in d.EDGE if e[2] == "russian"]

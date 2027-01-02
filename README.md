@@ -26,7 +26,7 @@
 - **Checks as you type,** or on demand with **⌃⌥G**.
 - **Wavy underlines** by kind of mistake. Return applies every fix, Shift-Return applies one, and ⌘Z in your app undoes it.
 - **Three popup styles:** glass card, anchored bubble, island under the menu bar.
-- **US and UK English, plus German (with Swiss spelling), Dutch, Italian and Spanish in beta** (less accurate than English), casual mode for chat apps, per-app On / Casual / Off.
+- **US, UK and Canadian English, plus German (with Swiss spelling), Dutch, Italian and Spanish in beta** (less accurate than English), casual mode for chat apps, per-app On / Casual / Off.
 - **Optional cloud** with your own OpenRouter or OpenAI key. Off by default.
 - **No account, no telemetry.**
 
@@ -66,7 +66,7 @@ Click the menu-bar icon, then the gear (or press ⌘,).
 |---|---|
 | General | Popup style, check as you type, launch at login, menu-bar icon, shortcut, updates |
 | Appearance | Color tone of underlines and popups |
-| Writing | Languages to check (English; German, Dutch, Italian, Spanish in beta) and what to do with other languages, US or UK English, German or Swiss spelling, what to check (Spelling, Grammar, Full), casual mode, protect names, code and links, explain each fix |
+| Writing | Languages to check (English; German, Dutch, Italian, Spanish in beta) and what to do with other languages, US, UK or Canadian English, German or Swiss spelling, what to check (Spelling, Grammar, Full), casual mode, protect names, code and links, explain each fix |
 | Models | Apple Intelligence (macOS 26); download, switch, pause local models; cloud with your own key |
 | Apps | On / Casual / Off per app |
 | Privacy | Logs on or off (default off); short text snippets in logs on or off (default off) |

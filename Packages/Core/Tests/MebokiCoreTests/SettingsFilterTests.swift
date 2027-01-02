@@ -102,6 +102,14 @@ func fixed(_ input: String, _ output: String, _ options: CheckOptions) -> String
         #expect(SpellingVariant.restore(only) == nil)
     }
 
+    /// E2B, 2027-01-01: the respelling rode along with a removed double word.
+    @Test func restoreWhenTheWordCountChanges() {
+        let o = CheckOptions(variant: .ca)
+        #expect(fixed("She analyzed the the labour numbers.", "She analysed the labour numbers.", o) == "She analyzed the labour numbers.")
+        #expect(fixed("We saw the the colour.", "We saw the color.", o) == "We saw the colour.")
+        #expect(fixed("I like colour alot.", "I like color a lot.", o) == "I like colour a lot.")
+    }
+
     @Test func keepsTheWritersVariantEitherWay() {
         let o = CheckOptions()
         #expect(fixed("The colour of the logo is off.", "The color of the logo is off.", o) == "The colour of the logo is off.")
@@ -355,6 +363,36 @@ func fixed(_ input: String, _ output: String, _ options: CheckOptions) -> String
         #expect(uk.replacingOccurrences(of: " The writer uses British English: never change any British spelling or usage to American. "
             + "This covers every British form, not only these examples: colour, organise, centre, travelled, "
             + "cancelled, grey, \"the team are\".", with: "") == Prompt.system)
+    }
+}
+
+@Suite struct CanadianVariantTests {
+    let ca = CheckOptions(variant: .ca)
+
+    @Test func promptAddsOneSentence() {
+        let p = Prompt.system(for: .ca)
+        #expect(p == Prompt.systemCA)
+        #expect(p.contains("The writer uses Canadian English"))
+        #expect(!p.contains("The writer uses British English"))
+        #expect(p.hasPrefix("You are a proofreader."))
+        #expect(p.hasSuffix("<text>The colour is nice.</text> -> The colour is nice."))
+        let shared = Prompt.system(for: PromptChoice(variant: .ca, shared: true, germanVariant: .swiss))
+        #expect(shared.contains("analyze, tire. German text is Swiss Standard German"))
+        #expect(!shared.contains("British English:"))
+    }
+
+    /// Canadian spelling mixes British and American forms: neither half is respelled.
+    @Test func keepsTheMixedSpelling() {
+        let i = "We organized the colour samples at the centre and paid by cheque."
+        #expect(fixed(i, "We organized the color samples at the center and paid by check.", ca) == i)
+        #expect(fixed(i, "We organised the colour samples at the centre and paid by cheque.", ca) == i)
+        #expect(fixed("The tire hit teh curb.", "The tyre hit the kerb.", ca) == "The tire hit the curb.")
+    }
+
+    /// Collective nouns take a singular verb in Canada, as in the US.
+    @Test func fixesPluralVerbAfterCollectiveNoun() {
+        let o = "The team is meeting in the main hall."
+        #expect(fixed("The team are meeting in the main hall.", o, ca) == o)
     }
 }
 

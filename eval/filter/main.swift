@@ -1,23 +1,24 @@
 // Applies MebokiCore's post-filters to recorded model replies, so eval/settings_report.py scores the
 // settings (English variant, check level, casual, protected tokens) with exactly the app's code.
 //
-// stdin:  one JSON object per line: {"input", "output", "variant": "US"|"UK", "level": "spelling"|"grammar"|"full",
+// stdin:  one JSON object per line: {"input", "output", "variant": "US"|"UK"|"CA", "level": "spelling"|"grammar"|"full",
 //         "casual": bool, "protect": bool, "unfiltered": bool (PostFilter.judge only, the pre-stage-9 behavior),
 //         "lang": "en"|"de"|"nl"|"it"|"es"|"unsure"|other code (the input's language for the filters; missing:
 //         detected by `LanguageDetector`, as the app does), "german": "DE"|"CH" (German variant)}
 // stdout: one JSON object per line: {"final": text after the kept edits, "verdict": "unchanged"|"rejected"|"edited",
 //         "lang": the language the filters used}
 //
-// `--print-prompts` prints {"US": Prompt.system, "UK": Prompt.systemUK} instead, so the report can check that
+// `--print-prompts` prints {"US": Prompt.system, "UK": Prompt.systemUK, "CA": Prompt.systemCA, …} instead, so the report can check that
 // eval/bench.py's prompts are byte-identical to the app's. `--language`: see below.
 import Foundation
 import MebokiCore
 
 if CommandLine.arguments.contains("--print-prompts") {
     let data = try JSONSerialization.data(withJSONObject: [
-        "US": Prompt.system(for: .us), "UK": Prompt.system(for: .uk),
+        "US": Prompt.system(for: .us), "UK": Prompt.system(for: .uk), "CA": Prompt.system(for: .ca),
         "multi": Prompt.system(for: PromptChoice(shared: true)),
         "multi-uk": Prompt.system(for: PromptChoice(variant: .uk, shared: true)),
+        "multi-ca": Prompt.system(for: PromptChoice(variant: .ca, shared: true)),
         "multi-ch": Prompt.system(for: PromptChoice(shared: true, germanVariant: .swiss)),
     ])
     FileHandle.standardOutput.write(data + Data("\n".utf8))

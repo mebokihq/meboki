@@ -56,7 +56,7 @@ def main():
     cases = [json.loads(l) for l in open(os.path.join(HERE, "ml_cases.jsonl"), encoding="utf-8")]
     cases = [c for c in cases if split == "all" or c["split"] == split]
     english = ([e[0] for e in d.ERR] + list(d.OK) + list(d.CASUAL) + [e[0] for e in d.EDGE if e[2] != "russian"]
-               + [d.PARAGRAPH] + list(d.UK_OK) + [e[0] for e in d.UK_ERR] + list(d.CHAT) + [e[0] for e in d.CHAT_ERR]
+               + [d.PARAGRAPH] + list(d.UK_OK) + [e[0] for e in d.UK_ERR] + list(d.CA_OK) + [e[0] for e in d.CA_ERR] + list(d.CHAT) + [e[0] for e in d.CHAT_ERR]
                + [e[0] for e in d.LEVEL] + [e[0] for e in d.PROTECT] + list(d.LANG_ENGLISH)
                + lr.doc_paragraphs() + lr.bench_page_paragraphs())
     others = [(t, w) for t, w in d.LANG_CONFUSABLE] + [(t, w) for t, w in d.LANG_FOREIGN]

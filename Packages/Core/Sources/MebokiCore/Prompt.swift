@@ -1,10 +1,10 @@
 import Foundation
 
-/// The proofreading prompts validated by `eval/` (the "fewshot" and "fewshot-uk" prompts in `eval/bench.py`).
+/// The proofreading prompts validated by `eval/` (the "fewshot", "fewshot-uk" and "fewshot-ca" prompts in `eval/bench.py`).
 ///
 /// Keep the system prompt byte-identical across calls: llama-server reuses its cached prefix,
 /// so only the user text is processed per request. Only the English variant picks the prompt; it is a
-/// per-user setting, so the prompt is fixed for a session and changes only when the user switches US/UK
+/// per-user setting, so the prompt is fixed for a session and changes only when the user switches US/UK/CA
 /// (the next request then rebuilds the cached prefix once). Per-app settings (Casual) and the check level
 /// are post-filters (`EditFilter`) and never touch the prompt. Change a prompt only together with an eval run.
 public enum Prompt {
@@ -30,11 +30,22 @@ public enum Prompt {
         return system.replacingOccurrences(of: marker, with: ukLine + marker)
     }()
 
+    /// Canadian English: `system` with one sentence before the examples ("fewshot-ca" in `eval/bench.py`). Canadian
+    /// spelling mixes both: colour, centre and cheque as in the UK, organize, analyze and tire as in the US.
+    public static let systemCA: String = {
+        let marker = "\n\nExamples:\n"
+        let caLine = " The writer uses Canadian English: never change any Canadian spelling or usage to American or British. "
+            + "This covers every Canadian form, not only these examples: colour, centre, travelled, "
+            + "cheque, organize, analyze, tire."
+        return system.replacingOccurrences(of: marker, with: caLine + marker)
+    }()
+
     /// The session's system prompt for an English variant.
     public static func system(for variant: EnglishVariant) -> String {
         switch variant {
         case .us: return system
         case .uk: return systemUK
+        case .ca: return systemCA
         }
     }
 
@@ -56,17 +67,24 @@ public enum Prompt {
         + "<text>The colour is nice.</text> -> The colour is nice."
 
     /// The variant lines of the shared prompt (§3.2), each scoped to the text it names, so the prompt stays the same
-    /// for every request of a session. Inserted before the examples, UK first.
+    /// for every request of a session. Inserted before the examples, the English line first.
     static let multiUKLine = " English text is British English: never change any British spelling or usage to American. "
         + "This covers every British form, not only these examples: colour, organise, centre, travelled, "
         + "cancelled, grey, \"the team are\"."
+    static let multiCALine = " English text is Canadian English: never change any Canadian spelling or usage to American or British. "
+        + "This covers every Canadian form, not only these examples: colour, centre, travelled, "
+        + "cheque, organize, analyze, tire."
     static let multiSwissLine = " German text is Swiss Standard German: keep ss, never write ß."
 
     /// The session's system prompt for a prompt choice (`CheckOptions.prompt`).
     public static func system(for choice: PromptChoice) -> String {
         guard choice.shared else { return system(for: choice.variant) }
         var lines = ""
-        if choice.variant == .uk { lines += multiUKLine }
+        switch choice.variant {
+        case .us: break
+        case .uk: lines += multiUKLine
+        case .ca: lines += multiCALine
+        }
         if choice.germanVariant == .swiss { lines += multiSwissLine }
         guard !lines.isEmpty else { return multi }
         let marker = "\n\nExamples:\n"

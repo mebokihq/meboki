@@ -1,7 +1,7 @@
 """Exports the benchmark cases for meboki-eval-run (eval/runner), which runs on a Mac without Python.
 
 usage: export_cases.py OUTDIR
-writes OUTDIR/cases.jsonl  every bench.py case (80 + the 42 settings cases) and the 5-sentence paragraph
+writes OUTDIR/cases.jsonl  every bench.py case (80 + the 58 settings cases) and the 5-sentence paragraph
        OUTDIR/page.jsonl   the paragraphs of docs/bench/long-field-300-fixes.html (long-field timing)
 
 One JSON object per line: {"id", "kind", "input", "label", "refs"[, "refs_by_level"]}. The ids are stable, so
@@ -13,7 +13,7 @@ import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
-from dataset import ERR, OK, CASUAL, EDGE, PARAGRAPH, UK_OK, UK_ERR, CHAT, CHAT_ERR, LEVEL, PROTECT
+from dataset import ERR, OK, CASUAL, EDGE, PARAGRAPH, UK_OK, UK_ERR, CA_OK, CA_ERR, CHAT, CHAT_ERR, LEVEL, PROTECT
 
 
 def build_cases():
@@ -24,6 +24,8 @@ def build_cases():
             [("edge", i, refs, lab) for i, refs, lab in EDGE] + \
             [("uk_ok", t, [t], None) for t in UK_OK] + \
             [("uk_err", i, refs, None) for i, refs in UK_ERR] + \
+            [("ca_ok", t, [t], None) for t in CA_OK] + \
+            [("ca_err", i, refs, None) for i, refs in CA_ERR] + \
             [("chat", t, [t], None) for t in CHAT] + \
             [("chat_err", i, refs, None) for i, refs in CHAT_ERR] + \
             [("level", i, refs, None) for i, refs in LEVEL] + \

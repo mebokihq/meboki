@@ -3,7 +3,7 @@ import Foundation
 /// English variant (design_code.md §8.2). Picks the session's system prompt (`Prompt.system(for:)`).
 /// Respellings between variants are dropped with either variant (`SpellingVariant`).
 public enum EnglishVariant: String, CaseIterable, Sendable {
-    case us = "US", uk = "UK"
+    case us = "US", uk = "UK", ca = "CA"
 }
 
 /// German spelling (languages/PLAN.md §2.5): Germany and Austria, or Switzerland (Swiss Standard German writes ss,

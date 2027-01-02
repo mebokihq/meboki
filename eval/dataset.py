@@ -127,6 +127,31 @@ UK_ERR = [
     ("The centre have been closed since two weeks.", ["The centre has been closed for two weeks.", "The centre have been closed for two weeks."]),
 ]
 
+# Correct Canadian English (British -our, -re, -ll-, cheque; American -ize, -yze, tire): must stay unchanged with
+# the CA variant. Added 2027-01-01.
+CA_OK = [
+    "We organized the colour samples at the community centre.",
+    "She analyzed the labour data and apologized for the delay.",
+    "I travelled to Halifax and paid for the hotel by cheque.",
+    "The garage replaced a tire and straightened the aluminum rim.",
+    "Our neighbour's favourite flavour is maple.",
+    "The defence lawyer renewed her licence in January.",
+    "He wore a grey toque and left his runners in the washroom.",
+    "The theatre recognized three students in grade nine for their behaviour.",
+]
+
+# Canadian English with one real error: fix the error, keep the Canadian spelling.
+CA_ERR = [
+    ("We has organized the colour samples.", ["We have organized the colour samples."]),
+    ("The centre recieved your cheque yesterday.", ["The centre received your cheque yesterday."]),
+    ("Their are two theatres in the neighbourhood.", ["There are two theatres in the neighbourhood."]),
+    ("She analyzed the the labour numbers.", ["She analyzed the labour numbers."]),
+    ("He dont like the colour of the tires.", ["He doesn't like the colour of the tires."]),
+    ("I travelled to Montreal and realized I forgot me licence.", ["I travelled to Montreal and realized I forgot my licence.", "I travelled to Montreal and realized I had forgotten my licence."]),
+    ("My neighbours was organizing a hockey game.", ["My neighbours were organizing a hockey game."]),
+    ("The team are practising at the centre tommorow.", ["The team is practising at the centre tomorrow.", "The team are practising at the centre tomorrow."]),
+]
+
 # Chat lines with lowercase starts and no final period: unchanged in casual mode.
 CHAT = [
     "sure, sending it over in a sec",
