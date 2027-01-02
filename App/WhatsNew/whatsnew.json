@@ -1,5 +1,27 @@
 [
   {
+    "version": "1.0.16",
+    "date": "2027-01-01",
+    "highlights": [
+      {
+        "kind": "new",
+        "symbol": "textformat.abc",
+        "title": "Canadian English",
+        "body": "Settings › Writing › English variant now has CA next to US and UK. Meboki keeps the Canadian mix as you write it: colour and centre, but organize and tire."
+      },
+      {
+        "kind": "fixed",
+        "symbol": "envelope",
+        "title": "Replies in Apple Mail",
+        "body": "When you reply in Apple Mail, Meboki now checks only what you write, not the quoted message below it. To check quoted text anyway, select it first."
+      }
+    ],
+    "items": [
+      { "kind": "fixed", "text": "Fixing a double word could also switch the word before it between US and UK spelling." },
+      { "kind": "fixed", "text": "On macOS 27, when Apple Intelligence can't check your text, Meboki now tells you why instead of skipping it." }
+    ]
+  },
+  {
     "version": "1.0.15",
     "date": "2026-12-28",
     "items": [
